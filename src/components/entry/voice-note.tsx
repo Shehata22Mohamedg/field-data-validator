@@ -127,6 +127,10 @@ export function VoiceNote({
               : "Speak"}
         </span>
       </button>
+      <p className="col-span-full text-xs text-muted-foreground">
+        Speak in short sentences with the microphone close. Review the words and numbers before
+        exporting — voice recognition can still mishear them.
+      </p>
     </div>
   );
 }

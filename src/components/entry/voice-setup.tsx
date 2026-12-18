@@ -32,12 +32,14 @@ export function VoiceSetup() {
   const [prepared, setPrepared] = useState(false);
   useEffect(() => {
     setStatus(voiceStatus());
-    return onVoiceStatus(setStatus);
-  }, []);
-  useEffect(() => {
     setPrepared(voiceWasPrepared(model));
+    return onVoiceStatus((next) => {
+      setStatus(next);
+      if (next.state === "ready" && next.key === model.key) setPrepared(true);
+    });
+    // The model key is stable; download progress never needs to re-run the storage lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.key, status]);
+  }, [model.key]);
 
   const loading = status.state === "loading" && status.key === model.key;
   return (

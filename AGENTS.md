@@ -39,3 +39,5 @@ use the editor.
 - The entry sheet is app state in `validation-store.tsx` with a device-only draft in localStorage; it is never stored on a server — why: the user works offline and moves data only by Excel import and export.
 - Voice notes run on the device in `src/lib/entry/whisper.worker.ts` (transformers.js, model and runtime cached by the library after one download); `vite.config.ts` drops the bundled ONNX runtime wasm — why: it must work offline, and that file exceeds the 25 MB hosting limit.
 - Offline support is vite-plugin-pwa (generateSW) registered only by `src/lib/register-sw.ts`; add every new page route to its `OFFLINE_PAGES` — why: pages open offline only if they were stored, and previews must never register the worker.
+
+- Voice transcription uses Whisper model.generate with decoder_input_ids for the geology prompt, not pipeline prompt_ids (unsupported here); only one model is kept in worker memory — why: geology spelling must improve without exceeding phone memory.

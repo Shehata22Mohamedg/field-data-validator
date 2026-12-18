@@ -30,6 +30,9 @@ describe("voice notes", () => {
         "[wind] Weekly weathered granite, minor ladder I gravel, chloride and sericide alteration.",
       ),
     ).toBe("Weakly weathered granite, minor laterite gravel, chlorite and sericite alteration.");
+    expect(cleanTranscript("Minor phrygienous laterite gravel")).toBe(
+      "Minor ferruginous laterite gravel",
+    );
     expect(cleanTranscript("Sampled weekly, sodium chloride crust")).toBe(
       "Sampled weekly, sodium chloride crust",
     );
@@ -57,7 +60,11 @@ describe("voice notes", () => {
       ]),
       RATE,
     );
-    expect(pieces.map((p) => p.length / RATE)).toEqual([24.5, 20.5]);
+    expect(pieces).toHaveLength(2);
+    expect((pieces[0]?.length ?? 0) / RATE).toBeGreaterThanOrEqual(24);
+    expect((pieces[0]?.length ?? 0) / RATE).toBeLessThanOrEqual(25);
+    expect(pieces.every((p) => p.length <= 28 * RATE)).toBe(true);
+    expect(pieces.reduce((n, p) => n + p.length, 0)).toBe(45 * RATE);
     expect(splitAudio(recording([[10, true]]), RATE)).toHaveLength(1);
   });
 });

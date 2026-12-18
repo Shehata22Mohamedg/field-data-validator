@@ -97,6 +97,7 @@ const SOUND_ALIKES: [RegExp, string][] = [
   [/\b(sericide|cericide|cerasite|seracite|serocyte)\b/gi, "sericite"],
   [/\b(sap ?rolight|sapper ?lite|saperlite|saperelite)\b/gi, "saprolite"],
   [/\bshist\b/gi, "schist"],
+  [/\b(phrygienous|phyrogenous|ferugeness|ferroogenous|ferrugianous)\b/gi, "ferruginous"],
 ];
 
 /** Keep only the spoken words (the engine marks silence and noises in brackets) and mend rock names. */
