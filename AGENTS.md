@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The validation rules exist twice: `src/lib/validation/engine.ts` (web app) and `scripts/field_data_validation.py` (the user's desktop script). Change both in the same edit and keep their issue messages identical, because the user compares the two reports.
+- `src/lib/validation/engine.ts` stays pure (no Excel or browser APIs); Excel reading and report writing live in `src/lib/validation/excel.ts`, so the rules can be unit-tested in `src/test/validation.test.ts`.
+- Code lists live in `src/lib/validation/codes.json` and are embedded as `CODES` in the Python script; update both from the user's "codes" sheet.
