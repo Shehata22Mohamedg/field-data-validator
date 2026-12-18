@@ -65,6 +65,10 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-band-planned: var(--band-planned);
+  --color-band-actual: var(--band-actual);
+  --color-band-geology: var(--band-geology);
+  --color-band-notes: var(--band-notes);
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --color-sidebar: var(--sidebar);
@@ -98,6 +102,10 @@
   --success: oklch(0.5 0.12 150);
   --warning: oklch(0.86 0.13 85);
   --warning-foreground: oklch(0.36 0.08 65);
+  --band-planned: oklch(0.45 0.07 240);
+  --band-actual: oklch(0.47 0.07 190);
+  --band-geology: oklch(0.44 0.06 60);
+  --band-notes: oklch(0.42 0.02 120);
   --border: oklch(0.87 0.02 88);
   --input: oklch(0.87 0.02 88);
   --ring: oklch(0.5 0.08 155);
