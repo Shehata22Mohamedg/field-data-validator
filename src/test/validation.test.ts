@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SETTINGS,
   EXPECTED_COLUMNS,
   RULES,
+  normalizeSettings,
   dateToSerial,
   validateFiles,
   type Cell,
   type ColumnName,
   type FileInput,
+  type Settings,
 } from "@/lib/validation/engine";
 
 const DAY = dateToSerial(2026, 12, 10) ?? 0;
@@ -68,8 +71,8 @@ function file(opts: {
   return { fileName: opts.name ?? GOOD_NAME, sheets: [{ name: opts.sheet ?? "Field", rows }] };
 }
 
-function run(f: FileInput) {
-  const [result] = validateFiles([f], DAY);
+function run(f: FileInput, settings: Settings = DEFAULT_SETTINGS) {
+  const [result] = validateFiles([f], settings, DAY);
   if (!result) throw new Error("no result");
   const all = [...result.fileIssues, ...result.rows.flatMap((r) => r.issues)];
   return { result, errors: (rule: string) => all.filter((i) => i.rule === rule && i.severity === "error") };
@@ -169,5 +172,68 @@ describe("field data validation", () => {
     expect(dup.errors(RULES.duplicates).map((i) => i.column)).toEqual(["SampleID"]);
     const fdup = run(file({ rows: [sofRow({ SampleID: text(1006999) }), sofRow({ SampleType: text("Fdup"), SampleID: text(1007000), SoilColour: text("GRY") })] }));
     expect(fdup.errors(RULES.fdup).map((i) => i.column)).toEqual(["SoilColour"]);
+  });
+
+  describe("customized settings", () => {
+    const custom = (change: (s: Settings) => void): Settings => {
+      const s = normalizeSettings(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
+      change(s);
+      return s;
+    };
+    const at = (dx: number) => file({ rows: [sofRow({ X_mE: text(365080 + dx), Y_mN: text(2530908) })] });
+
+    it("uses the distance limit from the settings", () => {
+      const s = custom((x) => {
+        x.limits.maxDistance = 30;
+        x.limits.warnDistance = 10;
+      });
+      expect(run(at(35), s).errors(RULES.distance)).toHaveLength(1);
+      expect(run(at(35)).errors(RULES.distance)).toHaveLength(0);
+    });
+
+    it("uses the sheet name, header row and file name title from the settings", () => {
+      const s = custom((x) => {
+        x.sheetName = "Data";
+        x.headerRow = 3;
+        x.fileName.title = "Soil Sheet";
+        x.fileName.permitPrefix = "P";
+      });
+      const f = file({ name: "10122026_Soil Sheet_P3419_MV.xlsx", sheet: "Data", headerRow: 3 });
+      expect(run(f, s).result.errorCount).toBe(0);
+      expect(run(file({}), s).result.errorCount).toBeGreaterThan(0);
+    });
+
+    it("checks values against the dropdown lists in the settings", () => {
+      const s = custom((x) => {
+        x.lists["Lithology"] = ["XYZ"];
+        x.lists["Campaign"] = ["REC"];
+      });
+      expect(run(file({}), s).errors(RULES.codeList).map((i) => i.column)).toEqual(["Campaign", "Lithology"]);
+    });
+
+    it("uses renamed headers and the required-field table from the settings", () => {
+      const s = custom((x) => {
+        const col = x.columns.find((c) => c.key === "Campaign");
+        if (col) col.label = "Campain";
+        x.requirements["Z_m"] = "RCBBBO";
+      });
+      const header = EXPECTED_COLUMNS.map((c) => (c === "Campaign" ? "Campain" : c));
+      expect(run(file({ header }), s).result.errorCount).toBe(0);
+      expect(run(file({}), s).errors(RULES.headers)).toHaveLength(1);
+      const missing = run(file({ header, rows: [sofRow({ Z_m: text(null) })] }), s);
+      expect(missing.errors(RULES.required).map((i) => i.column)).toEqual(["Z_m"]);
+    });
+
+    it("turns a check off or changes its severity", () => {
+      const off = custom((x) => {
+        x.rules["sheetName"] = "off";
+      });
+      expect(run(file({ sheet: "Feuil1" }), off).result.errorCount).toBe(0);
+      const strict = custom((x) => {
+        x.rules["range"] = "error";
+      });
+      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), strict).errors(RULES.range)).toHaveLength(1);
+      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] })).errors(RULES.range)).toHaveLength(0);
+    });
   });
 });

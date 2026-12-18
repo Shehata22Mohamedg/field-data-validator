@@ -2,14 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { CheckCircle2, Download, FileSpreadsheet, TriangleAlert, Upload, XCircle } from "lucide-react";
 
+import { AppHeader } from "@/components/app-header";
+import { useValidation } from "@/components/validation-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  EXPECTED_COLUMNS,
-  FILE_NAME_EXAMPLE,
-  HEADER_ROW,
-  MAX_PLANNED_DISTANCE_M,
-  REQUIRED_SHEET_NAME,
+  fileNameExample,
   totals,
   validateFiles,
   type CheckLine,
@@ -90,13 +88,13 @@ function Index() {
   const { show = "all" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<FileInput[]>([]);
+  const { files, setFiles, settings, isDefault } = useValidation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [selected, setSelected] = useState(0);
 
-  const results = useMemo(() => validateFiles(files), [files]);
+  const results = useMemo(() => validateFiles(files, settings), [files, settings]);
   const sum = useMemo(() => totals(results), [results]);
   const current: SheetResult | undefined = results[Math.min(selected, results.length - 1)];
 
@@ -135,31 +133,25 @@ function Index() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-border bg-primary text-primary-foreground">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-end justify-between gap-4 px-6 py-6">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] opacity-70">Soil sampling · data entry QC</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight">Field Data Validator</h1>
-          </div>
-          {results.length > 0 && (
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setFiles([]);
-                  setFailed([]);
-                  setSelected(0);
-                }}
-              >
-                Clear
-              </Button>
-              <Button variant="secondary" onClick={download}>
-                <Download /> Download Excel report
-              </Button>
-            </div>
-          )}
-        </div>
-      </header>
+      <AppHeader>
+        {results.length > 0 && (
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setFiles([]);
+                setFailed([]);
+                setSelected(0);
+              }}
+            >
+              Clear
+            </Button>
+            <Button variant="secondary" onClick={download}>
+              <Download /> Download Excel report
+            </Button>
+          </>
+        )}
+      </AppHeader>
 
       <main className="mx-auto max-w-[1500px] space-y-8 px-6 py-8">
         <label
@@ -183,7 +175,8 @@ function Index() {
             {busy ? "Reading files…" : "Drop daily Field Data Capture sheets here, or click to choose"}
           </span>
           <span className="text-sm text-muted-foreground">
-            Excel files (.xlsx), several at once. Files stay on this computer.
+            Excel files (.xlsx), several at once. Files stay on this computer. Checked with{" "}
+            {isDefault ? "the default settings" : "your customized settings"}.
           </span>
           <input
             ref={inputRef}
@@ -207,15 +200,15 @@ function Index() {
               <h2 className="text-lg font-semibold">What gets checked</h2>
               <ul className="mt-3 space-y-2 text-sm">
                 <li>
-                  File name follows <span className="font-mono">{FILE_NAME_EXAMPLE}</span>, and the data sheet is
-                  named “{REQUIRED_SHEET_NAME}”.
+                  File name follows <span className="font-mono">{fileNameExample(settings)}</span>, and the data sheet is
+                  named “{settings.sheetName}”.
                 </li>
                 <li>Date, permit and geologist in the file name match the data inside the file.</li>
                 <li>
-                  Column names are in row {HEADER_ROW}, spelled and ordered exactly as the {EXPECTED_COLUMNS.length}{" "}
-                  standard columns.
+                  Column names are in row {settings.headerRow}, spelled and ordered exactly as the{" "}
+                  {settings.columns.length} columns below.
                 </li>
-                <li>Every sample is less than {MAX_PLANNED_DISTANCE_M} m from its planned point.</li>
+                <li>Every sample is less than {settings.limits.maxDistance} m from its planned point.</li>
                 <li>
                   All rules of the validation guide: required and blank fields by sample type, code lists, formats,
                   duplicates, sequence order, field duplicates against their parent and QAQC positions.
@@ -224,7 +217,7 @@ function Index() {
             </div>
             <div>
               <h2 className="text-lg font-semibold">Expected columns, in order</h2>
-              <p className="mt-3 font-mono text-xs leading-6 text-muted-foreground">{EXPECTED_COLUMNS.join(" · ")}</p>
+              <p className="mt-3 font-mono text-xs leading-6 text-muted-foreground">{settings.columns.map((c) => c.label).join(" · ")}</p>
             </div>
           </section>
         ) : (

@@ -1,0 +1,410 @@
+{
+ "version": 1,
+ "fileName": {
+  "title": "Field Data Capture Sheet",
+  "permitPrefix": "PR"
+ },
+ "sheetName": "Field",
+ "headerRow": 6,
+ "columns": [
+  {
+   "key": "Num",
+   "label": "Num"
+  },
+  {
+   "key": "Programme",
+   "label": "Programme"
+  },
+  {
+   "key": "Campaign",
+   "label": "Campaign"
+  },
+  {
+   "key": "Priority",
+   "label": "Priority"
+  },
+  {
+   "key": "Target",
+   "label": "Target"
+  },
+  {
+   "key": "GPS_Point",
+   "label": "GPS_Point"
+  },
+  {
+   "key": "Permit Num",
+   "label": "Permit Num"
+  },
+  {
+   "key": "Traverse_Num",
+   "label": "Traverse_Num"
+  },
+  {
+   "key": "Field Sequence",
+   "label": "Field Sequence"
+  },
+  {
+   "key": "Point",
+   "label": "Point"
+  },
+  {
+   "key": "SiteID",
+   "label": "SiteID"
+  },
+  {
+   "key": "SampleID",
+   "label": "SampleID"
+  },
+  {
+   "key": "SampleType",
+   "label": "SampleType"
+  },
+  {
+   "key": "SampleDate",
+   "label": "SampleDate"
+  },
+  {
+   "key": "SampleDepth_cm",
+   "label": "SampleDepth_cm"
+  },
+  {
+   "key": "SampleWeight_kg",
+   "label": "SampleWeight_kg"
+  },
+  {
+   "key": "PL-X_mE",
+   "label": "PL-X_mE"
+  },
+  {
+   "key": "PL-Y_mN",
+   "label": "PL-Y_mN"
+  },
+  {
+   "key": "X_mE",
+   "label": "X_mE"
+  },
+  {
+   "key": "Y_mN",
+   "label": "Y_mN"
+  },
+  {
+   "key": "Z_m",
+   "label": "Z_m"
+  },
+  {
+   "key": "Datum_Zone",
+   "label": "Datum_Zone"
+  },
+  {
+   "key": "Geologist",
+   "label": "Geologist"
+  },
+  {
+   "key": "Lithology",
+   "label": "Lithology"
+  },
+  {
+   "key": "Alteration",
+   "label": "Alteration"
+  },
+  {
+   "key": "Rego-Regime",
+   "label": "Rego-Regime"
+  },
+  {
+   "key": "Rego-Type",
+   "label": "Rego-Type"
+  },
+  {
+   "key": "RegoThick_cm",
+   "label": "RegoThick_cm"
+  },
+  {
+   "key": "SoilColour",
+   "label": "SoilColour"
+  },
+  {
+   "key": "SoilType",
+   "label": "SoilType"
+  },
+  {
+   "key": "Landform",
+   "label": "Landform"
+  },
+  {
+   "key": "SlopeSteep",
+   "label": "SlopeSteep"
+  },
+  {
+   "key": "SiteDescription",
+   "label": "SiteDescription"
+  }
+ ],
+ "limits": {
+  "maxDistance": 60,
+  "warnDistance": 25,
+  "depthMin": 20,
+  "depthMax": 60,
+  "weightMin": 8,
+  "weightMax": 50,
+  "thickMin": 5,
+  "thickMax": 200,
+  "thickStep": 5,
+  "fdupWeightTolerancePct": 20,
+  "sampleIdDigits": 7,
+  "eastingDigits": 6,
+  "northingDigits": 7,
+  "spacingTolerance": 5
+ },
+ "qaqc": {
+  "cycle": 100,
+  "blankPositions": [
+   1
+  ],
+  "stdPositions": [
+   35,
+   85
+  ],
+  "fdupEvery": 40
+ },
+ "lists": {
+  "Programme": [
+   "Soil Sampling"
+  ],
+  "Campaign": [],
+  "Priority": [],
+  "Target": [],
+  "Permit Num": [
+   "3419",
+   "3446",
+   "3531",
+   "3555",
+   "3557",
+   "3661",
+   "3794",
+   "3795",
+   "3796",
+   "3797",
+   "3798",
+   "3829",
+   "3833",
+   "3835",
+   "3836"
+  ],
+  "Datum_Zone": [
+   "29N"
+  ],
+  "Geologist": [
+   "MK",
+   "MB",
+   "MW",
+   "ID",
+   "AB",
+   "MV",
+   "DE",
+   "AD",
+   "AS",
+   "IM",
+   "NC"
+  ],
+  "Lithology": [
+   "REG",
+   "XC",
+   "FAI",
+   "APL",
+   "FSP",
+   "FPG",
+   "GRA",
+   "GRD",
+   "GMO",
+   "PGM",
+   "FQP",
+   "ASY",
+   "GTO",
+   "DIO",
+   "MDL",
+   "HBP",
+   "IFP",
+   "MGB",
+   "MAF",
+   "MBF",
+   "IAN",
+   "MBB",
+   "MBS",
+   "MBP",
+   "FDA",
+   "MTU",
+   "FRA",
+   "IAB",
+   "FVL",
+   "IVL",
+   "VOC",
+   "VOB",
+   "VCC",
+   "VST",
+   "VSH",
+   "VSL",
+   "SCT",
+   "SCC",
+   "SDO",
+   "SD",
+   "SMD",
+   "SQZ",
+   "SST",
+   "SSH",
+   "SSL",
+   "MAM",
+   "SHF",
+   "MGN",
+   "MSH",
+   "MAR",
+   "SHP",
+   "PHY",
+   "UPX",
+   "MSC",
+   "BRE",
+   "VQZ",
+   "CONT",
+   "NORE"
+  ],
+  "Alteration": [
+   "AB",
+   "BT",
+   "CH",
+   "CY",
+   "EP",
+   "FU",
+   "HE",
+   "KO",
+   "LM",
+   "MV",
+   "SE",
+   "SI",
+   "TA",
+   "GR"
+  ],
+  "Rego-Regime": [
+   "F",
+   "R",
+   "E",
+   "D",
+   "X"
+  ],
+  "Rego-Type": [
+   "DCAM",
+   "DFER",
+   "DMOT",
+   "TSIL",
+   "TALL",
+   "TCLY",
+   "TCOL",
+   "TLAT",
+   "TMLT",
+   "TNLT",
+   "TPLT",
+   "MLAT",
+   "TSND",
+   "TSOL",
+   "NSOL",
+   "NSOT",
+   "NSOR",
+   "XLSP",
+   "XUSP",
+   "ROCK"
+  ],
+  "SoilColour": [
+   "BG",
+   "BK",
+   "BRN",
+   "BU",
+   "CRM",
+   "GR",
+   "GRY",
+   "KH",
+   "LM",
+   "MV",
+   "OL",
+   "ORG",
+   "PK",
+   "PU",
+   "BFF",
+   "RED",
+   "TN",
+   "WH",
+   "YLW"
+  ],
+  "SoilType": [
+   "C",
+   "S",
+   "CS",
+   "SC",
+   "AB"
+  ],
+  "Landform": [
+   "HT",
+   "SS",
+   "GS",
+   "AP",
+   "VF",
+   "FT",
+   "SW"
+  ],
+  "SlopeSteep": [
+   "FLT",
+   "MOD",
+   "STP"
+  ]
+ },
+ "requirements": {
+  "Programme": "RRRRRR",
+  "Campaign": "RRRRRR",
+  "Priority": "RRRRRR",
+  "Permit Num": "RRRRRR",
+  "Target": "RRBBRR",
+  "Traverse_Num": "RCBBRR",
+  "Field Sequence": "RCBBRR",
+  "Point": "RCBBRR",
+  "SiteID": "RCBBRR",
+  "GPS_Point": "RCBBBO",
+  "SampleID": "RRRRBB",
+  "SampleDate": "RCRROR",
+  "Geologist": "RCRROR",
+  "SampleDepth_cm": "RRBBBB",
+  "SampleWeight_kg": "RRBBBB",
+  "PL-X_mE": "RCBBRR",
+  "PL-Y_mN": "RCBBRR",
+  "X_mE": "RCBBBO",
+  "Y_mN": "RCBBBO",
+  "Z_m": "OCBBBO",
+  "Datum_Zone": "RCOOOO",
+  "Lithology": "RCBBBB",
+  "Alteration": "RCBBBB",
+  "Rego-Regime": "RCBBBB",
+  "Rego-Type": "RCBBBB",
+  "RegoThick_cm": "RCBBBB",
+  "SoilColour": "RCBBBB",
+  "SoilType": "RCBBBB",
+  "Landform": "RCBBBB",
+  "SlopeSteep": "RCBBBB"
+ },
+ "rules": {
+  "fileName": "default",
+  "sheetName": "default",
+  "fileVsData": "default",
+  "headers": "default",
+  "distance": "default",
+  "required": "default",
+  "mustBeBlank": "default",
+  "format": "default",
+  "codeList": "default",
+  "consistency": "default",
+  "duplicates": "default",
+  "order": "default",
+  "fdup": "default",
+  "qaqc": "default",
+  "range": "default",
+  "gaps": "default",
+  "spaces": "default",
+  "spacing": "default"
+ }
+}

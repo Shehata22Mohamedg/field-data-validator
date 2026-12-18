@@ -33,4 +33,5 @@ use the editor.
 
 - The validation rules exist twice: `src/lib/validation/engine.ts` (web app) and `scripts/field_data_validation.py` (the user's desktop script). Change both in the same edit and keep their issue messages identical, because the user compares the two reports.
 - `src/lib/validation/engine.ts` stays pure (no Excel or browser APIs); Excel reading and report writing live in `src/lib/validation/excel.ts`, so the rules can be unit-tested in `src/test/validation.test.ts`.
-- Code lists live in `src/lib/validation/codes.json` and are embedded as `CODES` in the Python script; update both from the user's "codes" sheet.
+- Every limit, list, column and rule mode is a field of `Settings`; never hard-code one in the engines. Defaults live in `src/lib/validation/default-settings.json` and are embedded verbatim as `DEFAULT_SETTINGS` in the Python script, which also loads the `validation_settings.json` the app exports, so a new setting needs both engines, the defaults and `normalizeSettings`/`load_settings`.
+- Settings and uploaded files are app state in `src/components/validation-store.tsx` and persist only through the exported settings file (the user chose this over saving online).

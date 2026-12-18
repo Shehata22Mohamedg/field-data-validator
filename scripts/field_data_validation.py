@@ -10,12 +10,17 @@ What it does
    - "Row by row" : every data row with its status and the issues found,
    - "Issues"     : one line per issue (file, sheet, Excel row, column, check, message, value).
 
-Usage:  python field_data_validation.py [folder]
+Every rule, limit, column name and dropdown list is a setting. Edit them in the web app
+(Settings), download validation_settings.json and put it in the folder with the daily files
+(or next to this script). Without that file the built-in defaults below are used.
+
+Usage:  python field_data_validation.py [folder] [settings file]
 Needs:  pip install pandas openpyxl pyarrow
 
 The same rules run in the web app (src/lib/validation/engine.ts). Change both together.
 """
 import json
+import math
 import re
 import sys
 from datetime import date, datetime, time
@@ -33,6 +38,7 @@ from openpyxl.utils import get_column_letter
 ROOT_FOLDER = r"C:\Users\Helal-Store\Downloads\Downloads"
 OUTPUT_FILE_NAME = "Combined_Daily_Field_Data.xlsx"
 VALIDATION_REPORT_NAME = "Field_Data_Validation_Report.xlsx"
+SETTINGS_FILE_NAME = "validation_settings.json"
 
 # Optional incremental cache (speeds up repeated daily runs by skipping unchanged files)
 USE_INCREMENTAL_CACHE = True
@@ -57,39 +63,109 @@ DAILY_FILE_PATTERN = re.compile(
 # VALIDATION SETTINGS
 # =====================================================
 
-EXPECTED_COLUMNS = [
-    "Num", "Programme", "Campaign", "Priority", "Target", "GPS_Point", "Permit Num",
-    "Traverse_Num", "Field Sequence", "Point", "SiteID", "SampleID", "SampleType", "SampleDate",
-    "SampleDepth_cm", "SampleWeight_kg", "PL-X_mE", "PL-Y_mN", "X_mE", "Y_mN", "Z_m",
-    "Datum_Zone", "Geologist", "Lithology", "Alteration", "Rego-Regime", "Rego-Type",
-    "RegoThick_cm", "SoilColour", "SoilType", "Landform", "SlopeSteep", "SiteDescription",
-]
-HEADER_ROW = 6                   # column names must be in this Excel row
-REQUIRED_SHEET_NAME = "Field"    # the sheet that holds the data must have exactly this name
-MAX_PLANNED_DISTANCE_M = 60      # planned vs actual: error at or above this distance
-WARN_PLANNED_DISTANCE_M = 25     # planned vs actual: warning above this distance
-FILE_NAME_EXAMPLE = "16122026_Field Data Capture Sheet_PR3796_DE.xlsx"
-
-# Code lists, taken from the "codes" sheet of data_entryvValidation_concept.xlsx.
-CODES = {
-    "permits": ["3419", "3446", "3531", "3555", "3557", "3661", "3794", "3795", "3796", "3797", "3798", "3829", "3833", "3835", "3836"],
-    "geologists": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC"],
-    "lithology": ["REG", "XC", "FAI", "APL", "FSP", "FPG", "GRA", "GRD", "GMO", "PGM", "FQP", "ASY", "GTO", "DIO", "MDL", "HBP", "IFP", "MGB", "MAF", "MBF", "IAN", "MBB", "MBS", "MBP", "FDA", "MTU", "FRA", "IAB", "FVL", "IVL", "VOC", "VOB", "VCC", "VST", "VSH", "VSL", "SCT", "SCC", "SDO", "SD", "SMD", "SQZ", "SST", "SSH", "SSL", "MAM", "SHF", "MGN", "MSH", "MAR", "SHP", "PHY", "UPX", "MSC", "BRE", "VQZ", "CONT", "NORE"],
-    "alteration": ["AB", "BT", "CH", "CY", "EP", "FU", "HE", "KO", "LM", "MV", "SE", "SI", "TA", "GR"],
-    "regoRegime": ["F", "R", "E", "D", "X"],
-    "regoType": ["DCAM", "DFER", "DMOT", "TSIL", "TALL", "TCLY", "TCOL", "TLAT", "TMLT", "TNLT", "TPLT", "MLAT", "TSND", "TSOL", "NSOL", "NSOT", "NSOR", "XLSP", "XUSP", "ROCK"],
-    "soilColour": ["BG", "BK", "BRN", "BU", "CRM", "GR", "GRY", "KH", "LM", "MV", "OL", "ORG", "PK", "PU", "BFF", "RED", "TN", "WH", "YLW"],
-    "soilType": ["C", "S", "CS", "SC", "AB"],
-    "landform": ["HT", "SS", "GS", "AP", "VF", "FT", "SW"],
-    "slopeSteep": ["FLT", "MOD", "STP"],
-    "sampleTypes": ["SOF", "Fdup", "STD", "Blank", "Cancelled", "ABD"],
+# Built-in defaults. A validation_settings.json exported from the web app overrides them.
+DEFAULT_SETTINGS = json.loads(r"""
+{
+ "version": 1,
+ "fileName": {"title": "Field Data Capture Sheet", "permitPrefix": "PR"},
+ "sheetName": "Field",
+ "headerRow": 6,
+ "columns": [
+  {"key": "Num", "label": "Num"},
+  {"key": "Programme", "label": "Programme"},
+  {"key": "Campaign", "label": "Campaign"},
+  {"key": "Priority", "label": "Priority"},
+  {"key": "Target", "label": "Target"},
+  {"key": "GPS_Point", "label": "GPS_Point"},
+  {"key": "Permit Num", "label": "Permit Num"},
+  {"key": "Traverse_Num", "label": "Traverse_Num"},
+  {"key": "Field Sequence", "label": "Field Sequence"},
+  {"key": "Point", "label": "Point"},
+  {"key": "SiteID", "label": "SiteID"},
+  {"key": "SampleID", "label": "SampleID"},
+  {"key": "SampleType", "label": "SampleType"},
+  {"key": "SampleDate", "label": "SampleDate"},
+  {"key": "SampleDepth_cm", "label": "SampleDepth_cm"},
+  {"key": "SampleWeight_kg", "label": "SampleWeight_kg"},
+  {"key": "PL-X_mE", "label": "PL-X_mE"},
+  {"key": "PL-Y_mN", "label": "PL-Y_mN"},
+  {"key": "X_mE", "label": "X_mE"},
+  {"key": "Y_mN", "label": "Y_mN"},
+  {"key": "Z_m", "label": "Z_m"},
+  {"key": "Datum_Zone", "label": "Datum_Zone"},
+  {"key": "Geologist", "label": "Geologist"},
+  {"key": "Lithology", "label": "Lithology"},
+  {"key": "Alteration", "label": "Alteration"},
+  {"key": "Rego-Regime", "label": "Rego-Regime"},
+  {"key": "Rego-Type", "label": "Rego-Type"},
+  {"key": "RegoThick_cm", "label": "RegoThick_cm"},
+  {"key": "SoilColour", "label": "SoilColour"},
+  {"key": "SoilType", "label": "SoilType"},
+  {"key": "Landform", "label": "Landform"},
+  {"key": "SlopeSteep", "label": "SlopeSteep"},
+  {"key": "SiteDescription", "label": "SiteDescription"}
+ ],
+ "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 20, "depthMax": 60, "weightMin": 8, "weightMax": 50, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5},
+ "qaqc": {"cycle": 100, "blankPositions": [1], "stdPositions": [35, 85], "fdupEvery": 40},
+ "lists": {
+  "Programme": ["Soil Sampling"],
+  "Campaign": [],
+  "Priority": [],
+  "Target": [],
+  "Permit Num": ["3419", "3446", "3531", "3555", "3557", "3661", "3794", "3795", "3796", "3797", "3798", "3829", "3833", "3835", "3836"],
+  "Datum_Zone": ["29N"],
+  "Geologist": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC"],
+  "Lithology": ["REG", "XC", "FAI", "APL", "FSP", "FPG", "GRA", "GRD", "GMO", "PGM", "FQP", "ASY", "GTO", "DIO", "MDL", "HBP", "IFP", "MGB", "MAF", "MBF", "IAN", "MBB", "MBS", "MBP", "FDA", "MTU", "FRA", "IAB", "FVL", "IVL", "VOC", "VOB", "VCC", "VST", "VSH", "VSL", "SCT", "SCC", "SDO", "SD", "SMD", "SQZ", "SST", "SSH", "SSL", "MAM", "SHF", "MGN", "MSH", "MAR", "SHP", "PHY", "UPX", "MSC", "BRE", "VQZ", "CONT", "NORE"],
+  "Alteration": ["AB", "BT", "CH", "CY", "EP", "FU", "HE", "KO", "LM", "MV", "SE", "SI", "TA", "GR"],
+  "Rego-Regime": ["F", "R", "E", "D", "X"],
+  "Rego-Type": ["DCAM", "DFER", "DMOT", "TSIL", "TALL", "TCLY", "TCOL", "TLAT", "TMLT", "TNLT", "TPLT", "MLAT", "TSND", "TSOL", "NSOL", "NSOT", "NSOR", "XLSP", "XUSP", "ROCK"],
+  "SoilColour": ["BG", "BK", "BRN", "BU", "CRM", "GR", "GRY", "KH", "LM", "MV", "OL", "ORG", "PK", "PU", "BFF", "RED", "TN", "WH", "YLW"],
+  "SoilType": ["C", "S", "CS", "SC", "AB"],
+  "Landform": ["HT", "SS", "GS", "AP", "VF", "FT", "SW"],
+  "SlopeSteep": ["FLT", "MOD", "STP"]
+ },
+ "requirements": {
+  "Programme": "RRRRRR",
+  "Campaign": "RRRRRR",
+  "Priority": "RRRRRR",
+  "Permit Num": "RRRRRR",
+  "Target": "RRBBRR",
+  "Traverse_Num": "RCBBRR",
+  "Field Sequence": "RCBBRR",
+  "Point": "RCBBRR",
+  "SiteID": "RCBBRR",
+  "GPS_Point": "RCBBBO",
+  "SampleID": "RRRRBB",
+  "SampleDate": "RCRROR",
+  "Geologist": "RCRROR",
+  "SampleDepth_cm": "RRBBBB",
+  "SampleWeight_kg": "RRBBBB",
+  "PL-X_mE": "RCBBRR",
+  "PL-Y_mN": "RCBBRR",
+  "X_mE": "RCBBBO",
+  "Y_mN": "RCBBBO",
+  "Z_m": "OCBBBO",
+  "Datum_Zone": "RCOOOO",
+  "Lithology": "RCBBBB",
+  "Alteration": "RCBBBB",
+  "Rego-Regime": "RCBBBB",
+  "Rego-Type": "RCBBBB",
+  "RegoThick_cm": "RCBBBB",
+  "SoilColour": "RCBBBB",
+  "SoilType": "RCBBBB",
+  "Landform": "RCBBBB",
+  "SlopeSteep": "RCBBBB"
+ },
+ "rules": {"fileName": "default", "sheetName": "default", "fileVsData": "default", "headers": "default", "distance": "default", "required": "default", "mustBeBlank": "default", "format": "default", "codeList": "default", "consistency": "default", "duplicates": "default", "order": "default", "fdup": "default", "qaqc": "default", "range": "default", "gaps": "default", "spaces": "default", "spacing": "default"}
 }
+""")
+S = DEFAULT_SETTINGS  # the settings in use; set by validate_workbooks()
 
 R_FILE_NAME = "File name standard"
 R_SHEET_NAME = "Sheet name"
 R_FILE_VS_DATA = "File name vs data inside"
-R_HEADERS = "Column headers (row 6)"
-R_DISTANCE = "Planned vs actual distance (< 60 m)"
+R_HEADERS = "Column headers"
+R_DISTANCE = "Planned vs actual distance"
 R_REQUIRED = "Required fields"
 R_MUST_BE_BLANK = "Fields that must be blank"
 R_FORMAT = "Format / data type"
@@ -109,39 +185,19 @@ ALL_RULES = HEADLINE_RULES + [
     R_FDUP, R_QAQC, R_RANGE, R_GAPS, R_SPACES, R_SPACING,
 ]
 
+RULE_IDS = {
+    R_FILE_NAME: "fileName", R_SHEET_NAME: "sheetName", R_FILE_VS_DATA: "fileVsData", R_HEADERS: "headers",
+    R_DISTANCE: "distance", R_REQUIRED: "required", R_MUST_BE_BLANK: "mustBeBlank", R_FORMAT: "format",
+    R_CODE_LIST: "codeList", R_CONSISTENCY: "consistency", R_DUPLICATES: "duplicates", R_ORDER: "order",
+    R_FDUP: "fdup", R_QAQC: "qaqc", R_RANGE: "range", R_GAPS: "gaps", R_SPACES: "spaces", R_SPACING: "spacing",
+}
+
+# Requirement letters, per sample type in this order:
 # R = required, B = must be blank, O = optional, C = copy of parent (field duplicate)
 TYPES = ["SOF", "Fdup", "STD", "Blank", "Cancelled", "ABD"]
-REQUIREMENTS = {
-    "Programme": "RRRRRR", "Campaign": "RRRRRR", "Priority": "RRRRRR", "Permit Num": "RRRRRR",
-    "Target": "RRBBRR",
-    "Traverse_Num": "RCBBRR", "Field Sequence": "RCBBRR", "Point": "RCBBRR", "SiteID": "RCBBRR",
-    "GPS_Point": "RCBBBO",
-    "SampleID": "RRRRBB",
-    "SampleDate": "RCRROR", "Geologist": "RCRROR",
-    "SampleDepth_cm": "RRBBBB", "SampleWeight_kg": "RRBBBB",
-    "PL-X_mE": "RCBBRR", "PL-Y_mN": "RCBBRR",
-    "X_mE": "RCBBBO", "Y_mN": "RCBBBO",
-    "Z_m": "OCBBBO",
-    "Datum_Zone": "RCOOOO",
-    "Lithology": "RCBBBB", "Alteration": "RCBBBB", "Rego-Regime": "RCBBBB", "Rego-Type": "RCBBBB",
-    "RegoThick_cm": "RCBBBB", "SoilColour": "RCBBBB", "SoilType": "RCBBBB", "Landform": "RCBBBB",
-    "SlopeSteep": "RCBBBB",
-}
-CODE_LISTS = {
-    "Geologist": CODES["geologists"], "Lithology": CODES["lithology"],
-    "Alteration": CODES["alteration"], "Rego-Regime": CODES["regoRegime"],
-    "Rego-Type": CODES["regoType"], "SoilColour": CODES["soilColour"],
-    "SoilType": CODES["soilType"], "Landform": CODES["landform"],
-    "SlopeSteep": CODES["slopeSteep"],
-}
 FDUP_SKIP = {"Num", "SampleID", "SampleType", "SampleWeight_kg", "SiteDescription"}
 ALIASES = {"Campaign": ["CAMPAIN"], "PL-X_mE": ["PLANNEDXME"], "PL-Y_mN": ["PLANNEDYMN"]}
 
-STRICT_NAME = re.compile(r"(\d{2})(\d{2})(\d{4})_Field Data Capture Sheet_PR(\d+)_([A-Z]{2,4})\.xlsx")
-LENIENT_NAME = re.compile(
-    r"(\d{2})(\d{2})(\d{4})[_\s-]+field[_\s]+data[_\s]+capture[_\s]+sheet[_\s-]+(?:PR)?(\d+)[_\s-]+([A-Za-z]+)\.xlsx?",
-    re.IGNORECASE,
-)
 EXCEL_EPOCH = date(1899, 12, 30)
 
 
@@ -268,6 +324,44 @@ def save_cache(meta_map, combined_df, cache_meta_file, cache_data_file):
 EMPTY = (None, False)
 
 
+def load_settings(path):
+    """Read a settings file exported from the web app; anything missing keeps its default."""
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    d = DEFAULT_SETTINGS
+    if not isinstance(raw, dict):
+        return d
+    s = json.loads(json.dumps(d))
+    for section in ("fileName", "limits", "qaqc", "lists", "requirements", "rules"):
+        if isinstance(raw.get(section), dict):
+            s[section].update(raw[section])
+    if isinstance(raw.get("sheetName"), str) and raw["sheetName"].strip():
+        s["sheetName"] = raw["sheetName"]
+    if isinstance(raw.get("headerRow"), (int, float)):
+        s["headerRow"] = max(1, int(round(raw["headerRow"])))
+    if isinstance(raw.get("columns"), list):
+        cols = [c for c in raw["columns"] if isinstance(c, dict) and "key" in c and "label" in c]
+        known = {c["key"] for c in cols}
+        s["columns"] = cols + [c for c in d["columns"] if c["key"] not in known]
+    s["lists"] = {k: [str(x) for x in v] for k, v in s["lists"].items() if isinstance(v, list)}
+    return s
+
+
+def apply_mode(rule, severity):
+    mode = S["rules"].get(RULE_IDS.get(rule, ""), "default")
+    if mode == "off":
+        return None
+    return severity if mode == "default" else mode
+
+
+def squeeze(v):
+    return re.sub(r"\s+", "", v.upper())
+
+
+def file_name_example():
+    return f"16122026_{S['fileName']['title']}_{S['fileName']['permitPrefix']}3796_DE.xlsx"
+
+
 def norm(v):
     return re.sub(r"[^A-Z0-9]", "", str("" if v is None else v).upper())
 
@@ -336,19 +430,25 @@ def to_cell(v):
 
 
 def parse_file_name(file_name):
-    strict = STRICT_NAME.fullmatch(file_name)
-    m = strict or LENIENT_NAME.fullmatch(file_name)
-    pattern = "DDMMYYYY_Field Data Capture Sheet_PR<permit>_<geologist>.xlsx"
+    words = [re.escape(w) for w in S["fileName"]["title"].split()]
+    prefix = re.escape(S["fileName"]["permitPrefix"])
+    strict = re.fullmatch(
+        r"(\d{2})(\d{2})(\d{4})_" + " ".join(words) + "_" + prefix + r"(\d+)_([A-Z]{2,4})\.xlsx", file_name)
+    m = strict or re.fullmatch(
+        r"(\d{2})(\d{2})(\d{4})[_\s-]+" + r"[_\s]+".join(words) + r"[_\s-]+(?:" + prefix + r")?(\d+)[_\s-]+([A-Za-z]+)\.xlsx?",
+        file_name, re.IGNORECASE)
+    pattern = f"DDMMYYYY_{S['fileName']['title']}_{S['fileName']['permitPrefix']}<permit>_<geologist>.xlsx"
+    example = file_name_example()
     if not m:
         return {
             "standard": False,
-            "reason": f"“{file_name}” does not follow {pattern} (e.g. {FILE_NAME_EXAMPLE})",
+            "reason": f"“{file_name}” does not follow {pattern} (e.g. {example})",
             "date": None, "permit": "", "geologist": "",
         }
     serial = date_to_serial(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     reason = ""
     if not strict:
-        reason = f"“{file_name}” is close but not exact: use {pattern} (e.g. {FILE_NAME_EXAMPLE})"
+        reason = f"“{file_name}” is close but not exact: use {pattern} (e.g. {example})"
     elif serial is None:
         reason = f"“{m.group(1)}{m.group(2)}{m.group(3)}” at the start of the file name is not a valid DDMMYYYY date"
     return {
@@ -450,10 +550,24 @@ class Row:
         return to_number(self.get(col))
 
     def add(self, column, severity, rule, message):
+        severity = apply_mode(rule, severity)
+        if severity is None:
+            return
+        label = label_of(column) if column else None
+        # messages are written with the built-in column name; show the header text the user chose
+        if column and label != column:
+            message = message.replace(column, label)
         self.res["issues"].append(make_issue(
-            self.res["row"], column, severity, rule, message,
+            self.res["row"], label, severity, rule, message,
             display(self.get(column)) if column else "",
         ))
+
+
+def label_of(key):
+    for c in S["columns"]:
+        if c["key"] == key:
+            return c["label"]
+    return key
 
 
 def digits(n):
@@ -463,58 +577,64 @@ def digits(n):
 def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
     result = empty_result(file_name, sheet_name)
     sample_ids = {}
+    columns = S["columns"]
+    keys = [c["key"] for c in columns]
+    L = S["limits"]
 
     def file_issue(severity, rule, message, value=""):
-        result["file_issues"].append(make_issue(None, None, severity, rule, message, value))
+        severity = apply_mode(rule, severity)
+        if severity is not None:
+            result["file_issues"].append(make_issue(None, None, severity, rule, message, value))
 
     # 1. file name standard, and the name of the sheet that holds the data
     if not parsed["standard"]:
         file_issue("error", R_FILE_NAME, parsed["reason"], file_name)
-    if sheet_name != REQUIRED_SHEET_NAME:
+    if sheet_name != S["sheetName"]:
         file_issue("error", R_SHEET_NAME,
-                   f"The sheet holding the data is named “{sheet_name}”; it must be named “{REQUIRED_SHEET_NAME}”",
+                   f"The sheet holding the data is named “{sheet_name}”; it must be named “{S['sheetName']}”",
                    sheet_name)
 
     # 3. header row and column names
-    if header_idx + 1 != HEADER_ROW:
+    if header_idx + 1 != S["headerRow"]:
         file_issue("error", R_HEADERS,
-                   f"Column names are in row {header_idx + 1}; they must be in row {HEADER_ROW}")
+                   f"Column names are in row {header_idx + 1}; they must be in row {S['headerRow']}")
     actual = ["" if c[0] is None else str(display(c)).strip() for c in rows_in[header_idx]]
     while actual and actual[-1] == "":
         actual.pop()
 
-    def matches(name, found):
-        return norm(found) == norm(name) or norm(found) in ALIASES.get(name, [])
+    def matches(col, found):
+        return found != "" and (norm(found) == norm(col["label"]) or norm(found) in ALIASES.get(col["key"], []))
 
     def at(i):
         return actual[i] if i < len(actual) else ""
 
     positional = 0
-    for i, name in enumerate(EXPECTED_COLUMNS):
+    for i, col in enumerate(columns):
+        name = col["label"]
         found = at(i)
         if found != name:
             letter = get_column_letter(i + 1)
             file_issue("error", R_HEADERS,
                        f"Column {letter}: “{name}” is missing" if found == ""
                        else f"Column {letter}: found “{found}”, expected “{name}”", found)
-        if matches(name, found):
+        if matches(col, found):
             positional += 1
-    for i in range(len(EXPECTED_COLUMNS), len(actual)):
+    for i in range(len(columns), len(actual)):
         if actual[i] != "":
             file_issue("error", R_HEADERS,
                        f"Column {get_column_letter(i + 1)}: unexpected extra column “{actual[i]}”", actual[i])
     col_index = {}
-    if positional >= 20:
-        for i, name in enumerate(EXPECTED_COLUMNS):
+    if positional >= math.ceil(len(columns) * 0.6):
+        for i, col in enumerate(columns):
             if at(i) != "":
-                col_index[name] = i
+                col_index[col["key"]] = i
     else:
         used = set()
-        for name in EXPECTED_COLUMNS:
+        for col in columns:
             for i, found in enumerate(actual):
-                if i not in used and matches(name, found):
+                if i not in used and matches(col, found):
                     used.add(i)
-                    col_index[name] = i
+                    col_index[col["key"]] = i
                     break
 
     # the sheet's own line above the column names: Permit Num, Date, Geo, Line
@@ -545,7 +665,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
     rows = []
     for r in range(header_idx + 1, len(rows_in)):
         row = Row(r + 1, rows_in[r], col_index)
-        if not any(c != "Num" and not is_blank(row.get(c)) for c in EXPECTED_COLUMNS):
+        if not any(c != "Num" and not is_blank(row.get(c)) for c in keys):
             continue
         rows.append(row)
 
@@ -577,8 +697,8 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
 
         # required / must be blank, by SampleType
         if type_idx >= 0:
-            for col in EXPECTED_COLUMNS:
-                rule = REQUIREMENTS.get(col)
+            for col in keys:
+                rule = S["requirements"].get(col)
                 if not rule or col not in col_index:
                     continue
                 rule = rule[type_idx]
@@ -589,7 +709,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
                     add(col, "error", R_MUST_BE_BLANK, f"{col} must be blank for {rtype}")
 
         # spaces
-        for col in EXPECTED_COLUMNS:
+        for col in keys:
             if col == "SiteDescription":
                 continue
             v = row.get(col)[0]
@@ -635,12 +755,10 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         dec_col("Z_m")
 
         priority = row.text("Priority")
-        if priority != "" and not re.fullmatch(r"Priority ?[0-9]+", priority):
+        if priority != "" and not S["lists"].get("Priority") and not re.fullmatch(r"Priority ?[0-9]+", priority):
             add("Priority", "error", R_FORMAT, f"“{priority}” is not a valid priority (e.g. Priority 1)")
 
         if permit is not None:
-            if str(permit) not in CODES["permits"]:
-                add("Permit Num", "error", R_CODE_LIST, f"Permit {permit} is not in the permit list")
             if ref_permit and str(permit) != ref_permit:
                 add("Permit Num", "error", R_FILE_VS_DATA,
                     f"Permit {permit} differs from the {ref_source} ({ref_permit})")
@@ -698,8 +816,9 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         # SampleID
         sample_text = row.text("SampleID")
         if sample_text != "":
-            if not re.fullmatch(r"[0-9]{7}", sample_text):
-                add("SampleID", "error", R_FORMAT, f"SampleID “{sample_text}” must be a 7-digit number")
+            if not re.fullmatch(r"[0-9]{%d}" % L["sampleIdDigits"], sample_text):
+                add("SampleID", "error", R_FORMAT,
+                    f"SampleID “{sample_text}” must be a {L['sampleIdDigits']}-digit number")
             else:
                 n = int(sample_text)
                 first = seen_sample.get(sample_text)
@@ -711,24 +830,27 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
                 if last_sample_id is not None and n != last_sample_id + 1 and first is None:
                     add("SampleID", "warning", R_GAPS, f"SampleID jumps from {last_sample_id} to {n}; explain the gap")
                 last_sample_id = n
-                # QAQC insertion: Blank at 1, 101, 201...; STD at 35 and 85 of each 100; Fdup every 40th
-                p100 = n % 100
+                # QAQC insertion positions inside each cycle of SampleIDs
+                q = S["qaqc"]
+                pos = n % q["cycle"]
+                fdup_due = q["fdupEvery"] > 0 and n % q["fdupEvery"] == 0
+                std_text = ", ".join(str(x) for x in q["stdPositions"])
                 if rtype is not None:
-                    if p100 == 1 and rtype != "Blank":
+                    if pos in q["blankPositions"] and rtype != "Blank":
                         add("SampleType", "warning", R_QAQC,
-                            f"SampleID {n} is position 1 of a 100-sample sequence: a Blank is expected, found {rtype}")
-                    if p100 in (35, 85) and rtype != "STD":
+                            f"SampleID {n} is position {pos} of a {q['cycle']}-sample sequence: a Blank is expected, found {rtype}")
+                    if pos in q["stdPositions"] and rtype != "STD":
                         add("SampleType", "warning", R_QAQC,
-                            f"SampleID {n} is position {p100} of a 100-sample sequence: a STD is expected, found {rtype}")
-                    if n % 40 == 0 and rtype != "Fdup":
+                            f"SampleID {n} is position {pos} of a {q['cycle']}-sample sequence: a STD is expected, found {rtype}")
+                    if fdup_due and rtype != "Fdup":
                         add("SampleType", "warning", R_QAQC,
-                            f"SampleID {n} is a 40th sample: a Fdup is expected, found {rtype}")
-                    if rtype == "STD" and p100 not in (35, 85):
+                            f"SampleID {n} is a multiple of {q['fdupEvery']}: a Fdup is expected, found {rtype}")
+                    if rtype == "STD" and q["stdPositions"] and pos not in q["stdPositions"]:
                         add("SampleType", "warning", R_QAQC,
-                            f"STD at SampleID {n}: standards are expected at positions 35 and 85 of each 100")
-                    if rtype == "Fdup" and n % 40 != 0:
+                            f"STD at SampleID {n}: standards are expected at positions {std_text} of each {q['cycle']}")
+                    if rtype == "Fdup" and q["fdupEvery"] > 0 and not fdup_due:
                         add("SampleType", "warning", R_QAQC,
-                            f"Fdup at SampleID {n}: field duplicates are expected at every 40th sample")
+                            f"Fdup at SampleID {n}: field duplicates are expected at every multiple of {q['fdupEvery']}")
 
         # SampleDate
         date_cell = row.get("SampleDate")
@@ -753,69 +875,71 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
 
         geo = row.text("Geologist")
         if (sdate is not None and geo == "" and "Geologist" in col_index
-                and not any(it["column"] == "Geologist" for it in row.res["issues"])):
+                and not any(it["column"] == label_of("Geologist") for it in row.res["issues"])):
             add("Geologist", "error", R_REQUIRED, "Geologist is required when SampleDate is filled")
         if geo != "" and ref_geo and geo.upper() != ref_geo:
             add("Geologist", "error", R_FILE_VS_DATA, f"Geologist {geo} differs from the {ref_source} ({ref_geo})")
 
-        # code lists
-        for col in EXPECTED_COLUMNS:
-            code_list = CODE_LISTS.get(col)
+        # code lists (dropdown lists); an empty list is not checked
+        for col in keys:
+            code_list = S["lists"].get(col)
             v = row.text(col)
-            if not code_list or v == "" or v in code_list:
+            if col == "SampleType" or not code_list or v == "" or v in code_list:
                 continue
-            squeezed = re.sub(r"\s+", "", v.upper())
-            hit = next((c for c in code_list if c.upper() == squeezed), None)
+            hit = next((c for c in code_list if squeeze(c) == squeeze(v)), None)
             add(col, "error", R_CODE_LIST,
                 f"{col} “{v}” must be written exactly “{hit}”" if hit else f"{col} “{v}” is not in the code list")
 
         # ranges
-        if depth is not None and (depth < 20 or depth > 60):
+        if depth is not None and (depth < L["depthMin"] or depth > L["depthMax"]):
             add("SampleDepth_cm", "warning", R_RANGE,
-                f"SampleDepth_cm {depth} is outside the 20–60 cm protocol range")
+                f"SampleDepth_cm {depth} is outside the {L['depthMin']}–{L['depthMax']} cm protocol range")
         if weight is not None:
             if weight <= 0:
                 add("SampleWeight_kg", "error", R_FORMAT, "SampleWeight_kg must be greater than 0")
-            elif weight < 8:
+            elif weight < L["weightMin"]:
                 add("SampleWeight_kg", "warning", R_RANGE,
-                    f"SampleWeight_kg {fmt_num(weight)} is below the expected 8 kg")
-            elif weight > 50:
+                    f"SampleWeight_kg {fmt_num(weight)} is below the expected {L['weightMin']} kg")
+            elif weight > L["weightMax"]:
                 add("SampleWeight_kg", "warning", R_RANGE,
                     f"SampleWeight_kg {fmt_num(weight)} looks too high; check the unit is kg, not g")
         if thick is not None:
-            if thick < 5 or thick > 200:
-                add("RegoThick_cm", "warning", R_RANGE, f"RegoThick_cm {thick} is outside the 5–200 cm range")
-            elif thick % 5 != 0:
-                add("RegoThick_cm", "warning", R_RANGE, f"RegoThick_cm {thick} is not a 5 cm step")
+            if thick < L["thickMin"] or thick > L["thickMax"]:
+                add("RegoThick_cm", "warning", R_RANGE,
+                    f"RegoThick_cm {thick} is outside the {L['thickMin']}–{L['thickMax']} cm range")
+            elif L["thickStep"] > 0 and thick % L["thickStep"] != 0:
+                add("RegoThick_cm", "warning", R_RANGE, f"RegoThick_cm {thick} is not a {L['thickStep']} cm step")
 
         # coordinates
         def coord(col, n, want):
             if n is not None and digits(n) != want:
                 add(col, "error", R_FORMAT, f"{col} must have {want} digits before the decimal point (UTM metres)")
 
-        if x is not None and y is not None and digits(x) == 7 and digits(y) == 6:
+        e_digits, n_digits = L["eastingDigits"], L["northingDigits"]
+        if e_digits != n_digits and x is not None and y is not None and digits(x) == n_digits and digits(y) == e_digits:
             add("X_mE", "error", R_FORMAT, "X_mE and Y_mN look swapped")
         else:
-            coord("X_mE", x, 6)
-            coord("Y_mN", y, 7)
-        if plx is not None and ply is not None and digits(plx) == 7 and digits(ply) == 6:
+            coord("X_mE", x, e_digits)
+            coord("Y_mN", y, n_digits)
+        if (e_digits != n_digits and plx is not None and ply is not None
+                and digits(plx) == n_digits and digits(ply) == e_digits):
             add("PL-X_mE", "error", R_FORMAT, "PL-X_mE and PL-Y_mN look swapped")
         else:
-            coord("PL-X_mE", plx, 6)
-            coord("PL-Y_mN", ply, 7)
+            coord("PL-X_mE", plx, e_digits)
+            coord("PL-Y_mN", ply, n_digits)
 
         # 4. planned vs actual
         if plx is not None and ply is not None and x is not None and y is not None:
             d = ((x - plx) ** 2 + (y - ply) ** 2) ** 0.5
-            if d >= MAX_PLANNED_DISTANCE_M:
+            if d >= L["maxDistance"]:
                 add("X_mE", "error", R_DISTANCE,
-                    f"Actual position is {fmt_num(d)} m from the planned point (must be less than {MAX_PLANNED_DISTANCE_M} m)")
-            elif d > WARN_PLANNED_DISTANCE_M:
+                    f"Actual position is {fmt_num(d)} m from the planned point (must be less than {L['maxDistance']} m)")
+            elif d > L["warnDistance"]:
                 add("X_mE", "warning", R_DISTANCE,
-                    f"Actual position is {fmt_num(d)} m from the planned point (investigate above {WARN_PLANNED_DISTANCE_M} m)")
+                    f"Actual position is {fmt_num(d)} m from the planned point (investigate above {L['warnDistance']} m)")
 
         datum = row.text("Datum_Zone")
-        if datum != "" and not re.fullmatch(r"[0-9]{1,2}[NS]", datum):
+        if datum != "" and not S["lists"].get("Datum_Zone") and not re.fullmatch(r"[0-9]{1,2}[NS]", datum):
             add("Datum_Zone", "error", R_FORMAT, f"Datum_Zone “{datum}” must look like 29N")
 
         # field duplicate vs parent
@@ -826,7 +950,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
             if parent is None:
                 add("SampleType", "error", R_FDUP, "No parent sample found for this field duplicate (same SiteID)")
             else:
-                for col in EXPECTED_COLUMNS:
+                for col in keys:
                     if col in FDUP_SKIP or col not in col_index:
                         continue
                     a, b = row.get(col), parent.get(col)
@@ -839,7 +963,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
                         add(col, "error", R_FDUP,
                             f"{col} “{display(a)}” differs from the parent sample (“{display(b)}”, row {parent.res['row']})")
                 pw = parent.num("SampleWeight_kg")
-                if weight is not None and pw is not None and pw > 0 and abs(weight - pw) / pw > 0.2:
+                if weight is not None and pw is not None and pw > 0 and abs(weight - pw) / pw > L["fdupWeightTolerancePct"] / 100:
                     add("SampleWeight_kg", "warning", R_FDUP,
                         f"Weight {fmt_num(weight)} kg is not close to the parent ({fmt_num(pw)} kg)")
 
@@ -888,7 +1012,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         if len(steps) >= 3:
             mode = int(most_common([str(int(s[1] + 0.5)) for s in steps]))
             for r, step in steps:
-                if abs(step - mode) > 5:
+                if abs(step - mode) > L["spacingTolerance"]:
                     r.add("PL-X_mE", "warning", R_SPACING,
                           f"Planned spacing to the previous point is {fmt_num(step)} m per point; the rest of {traverse} is {mode} m")
 
@@ -944,7 +1068,7 @@ def finalize(result):
     result["errors"] = errors
     result["warnings"] = warnings
     result["rows_with_errors"] = rows_with_errors
-    result["cells_checked"] = len(result["rows"]) * len(EXPECTED_COLUMNS)
+    result["cells_checked"] = len(result["rows"]) * len(S["columns"])
     result["cells_with_errors"] = len(error_cells)
     result["accuracy"] = (None if result["cells_checked"] == 0
                           else round((1 - len(error_cells) / result["cells_checked"]) * 100, 2))
@@ -999,8 +1123,17 @@ def read_workbook_cells(file_path):
     return sheets
 
 
-def validate_workbooks(workbooks, today=None):
+def validate_workbooks(workbooks, today=None, settings=None):
     """workbooks: [(file_name, [(sheet_name, rows)])]. Returns one result per sheet holding data."""
+    global S
+    S = settings or DEFAULT_SETTINGS
+
+    def push(issues, issue):
+        severity = apply_mode(issue["rule"], issue["severity"])
+        if severity is not None:
+            issue["severity"] = severity
+            issues.append(issue)
+
     if today is None:
         today = (date.today() - EXCEL_EPOCH).days
     drafts = []
@@ -1016,13 +1149,13 @@ def validate_workbooks(workbooks, today=None):
         if not found:
             result = empty_result(file_name, "—")
             if not parsed["standard"]:
-                result["file_issues"].append(make_issue(None, None, "error", R_FILE_NAME, parsed["reason"], file_name))
-            result["file_issues"].append(make_issue(
+                push(result["file_issues"], make_issue(None, None, "error", R_FILE_NAME, parsed["reason"], file_name))
+            push(result["file_issues"], make_issue(
                 None, None, "error", R_HEADERS,
                 "No sheet with the Num and Programme column names was found in this file"))
-            result["file_issues"].append(make_issue(
+            push(result["file_issues"], make_issue(
                 None, None, "error", R_SHEET_NAME,
-                f"No sheet holding data; the data sheet must be named “{REQUIRED_SHEET_NAME}”",
+                f"No sheet holding data; the data sheet must be named “{S['sheetName']}”",
                 ", ".join(name for name, _ in sheets)))
             drafts.append((result, {}))
     # SampleID must be unique across the whole batch
@@ -1036,8 +1169,8 @@ def validate_workbooks(workbooks, today=None):
         for result, rows in places:
             others = ", ".join(f"{r['file']} / {r['sheet']}" for r, _ in places if r is not result)
             for row in rows:
-                row["issues"].append(make_issue(row["row"], "SampleID", "error", R_DUPLICATES,
-                                                f"SampleID {sample_id} is also used in {others}", sample_id))
+                push(row["issues"], make_issue(row["row"], label_of("SampleID"), "error", R_DUPLICATES,
+                                               f"SampleID {sample_id} is also used in {others}", sample_id))
     return [finalize(result) for result, _ in drafts]
 
 
@@ -1124,19 +1257,38 @@ def write_validation_report(results, report_file):
     wb.save(report_file)
 
 
-def is_field_capture_file(name):
-    return bool(DAILY_FILE_PATTERN.match(name)) or "FIELDDATACAPTURE" in normalize(name)
+def is_field_capture_file(name, settings):
+    title = normalize(settings["fileName"]["title"])
+    return (bool(DAILY_FILE_PATTERN.match(name)) or "FIELDDATACAPTURE" in normalize(name)
+            or (title != "" and title in normalize(name)))
 
 
-def run_validation(root_path, skip_paths):
+def find_settings(root_path, explicit=None):
+    candidates = [Path(explicit)] if explicit else [
+        root_path / SETTINGS_FILE_NAME, Path(__file__).resolve().parent / SETTINGS_FILE_NAME]
+    for candidate in candidates:
+        if candidate.exists():
+            print(f"Settings: {candidate}")
+            return load_settings(candidate)
+    if explicit:
+        raise SystemExit(f"Settings file not found: {explicit}")
+    print("Settings: built-in defaults (no validation_settings.json found)")
+    return DEFAULT_SETTINGS
+
+
+def run_validation(root_path, skip_paths, settings_path=None):
     report_file = root_path / VALIDATION_REPORT_NAME
+    print("\n" + "=" * 60)
+    print("VALIDATION")
+    print("=" * 60)
+    settings = find_settings(root_path, settings_path)
     workbooks = []
     for file in sorted(root_path.rglob("*.xlsx")):
         if file.name.startswith("~$") or "ARCH" in str(file.parent).upper():
             continue
         if file.resolve() in skip_paths or file.resolve() == report_file.resolve():
             continue
-        if not is_field_capture_file(file.name):
+        if not is_field_capture_file(file.name, settings):
             continue
         if TARGET_DATES and file.name[:8] not in {d.strip() for d in TARGET_DATES}:
             continue
@@ -1145,13 +1297,10 @@ def run_validation(root_path, skip_paths):
         except Exception as e:
             print(f"   Could not open {file.name} for validation: {e}")
 
-    print("\n" + "=" * 60)
-    print("VALIDATION")
-    print("=" * 60)
     if not workbooks:
         print("No Field Data Capture files found to validate.")
         return
-    results = validate_workbooks(workbooks)
+    results = validate_workbooks(workbooks, settings=settings)
     for r in results:
         accuracy = "n/a" if r["accuracy"] is None else f"{r['accuracy']}%"
         print(f"\n{r['file']}  [{r['sheet']}]  permit {r['permit']}  geo {r['geologist']}  "
@@ -1315,7 +1464,7 @@ def main():
         print("NO VALID SHEETS FOUND")
         print("=" * 60)
 
-    run_validation(root_path, {output_resolved, cache_data_resolved})
+    run_validation(root_path, {output_resolved, cache_data_resolved}, sys.argv[2] if len(sys.argv) > 2 else None)
 
 
 if __name__ == "__main__":

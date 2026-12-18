@@ -1,6 +1,6 @@
 // Field data validation engine. Pure functions: no browser or Excel library here.
 // The Python script (scripts/field_data_validation.py) mirrors these rules; change both together.
-import codes from "./codes.json";
+import defaults from "./default-settings.json";
 
 export const EXPECTED_COLUMNS = [
   "Num",
@@ -39,18 +39,52 @@ export const EXPECTED_COLUMNS = [
 ] as const;
 export type ColumnName = (typeof EXPECTED_COLUMNS)[number];
 
-export const HEADER_ROW = 6;
-export const REQUIRED_SHEET_NAME = "Field";
-export const MAX_PLANNED_DISTANCE_M = 60;
-export const WARN_PLANNED_DISTANCE_M = 25;
-export const FILE_NAME_EXAMPLE = "16122026_Field Data Capture Sheet_PR3796_DE.xlsx";
+export type RuleMode = "default" | "error" | "warning" | "off";
+export interface ColumnDef {
+  /** what the column means to the checks; a built-in column name, or custom_N for an extra column */
+  key: string;
+  /** the header text expected in the sheet */
+  label: string;
+}
+export interface Limits {
+  maxDistance: number;
+  warnDistance: number;
+  depthMin: number;
+  depthMax: number;
+  weightMin: number;
+  weightMax: number;
+  thickMin: number;
+  thickMax: number;
+  thickStep: number;
+  fdupWeightTolerancePct: number;
+  sampleIdDigits: number;
+  eastingDigits: number;
+  northingDigits: number;
+  spacingTolerance: number;
+}
+export interface Settings {
+  version: number;
+  fileName: { title: string; permitPrefix: string };
+  sheetName: string;
+  headerRow: number;
+  columns: ColumnDef[];
+  limits: Limits;
+  qaqc: { cycle: number; blankPositions: number[]; stdPositions: number[]; fdupEvery: number };
+  /** allowed values by column key; an empty list means the column is not checked against a list */
+  lists: Record<string, string[]>;
+  /** by column key: six letters for SOF, Fdup, STD, Blank, Cancelled, ABD (R required, B blank, O optional, C copy of parent) */
+  requirements: Record<string, string>;
+  /** by rule id (a key of RULES) */
+  rules: Record<string, RuleMode>;
+}
+export const DEFAULT_SETTINGS = defaults as Settings;
 
 export const RULES = {
   fileName: "File name standard",
   sheetName: "Sheet name",
   fileVsData: "File name vs data inside",
-  headers: "Column headers (row 6)",
-  distance: "Planned vs actual distance (< 60 m)",
+  headers: "Column headers",
+  distance: "Planned vs actual distance",
   required: "Required fields",
   mustBeBlank: "Fields that must be blank",
   format: "Format / data type",
@@ -130,62 +164,80 @@ export interface SheetResult {
   rows: RowResult[];
 }
 
-type Req = "R" | "B" | "O" | "C";
-// order: SOF, Fdup, STD, Blank, Cancelled, ABD
-const TYPES = ["SOF", "Fdup", "STD", "Blank", "Cancelled", "ABD"] as const;
+export const TYPES = ["SOF", "Fdup", "STD", "Blank", "Cancelled", "ABD"] as const;
 type SampleType = (typeof TYPES)[number];
-const req = (s: string): Req[] => s.split("") as Req[];
-const REQUIREMENTS: Partial<Record<ColumnName, Req[]>> = {
-  Programme: req("RRRRRR"),
-  Campaign: req("RRRRRR"),
-  Priority: req("RRRRRR"),
-  "Permit Num": req("RRRRRR"),
-  Target: req("RRBBRR"),
-  Traverse_Num: req("RCBBRR"),
-  "Field Sequence": req("RCBBRR"),
-  Point: req("RCBBRR"),
-  SiteID: req("RCBBRR"),
-  GPS_Point: req("RCBBBO"),
-  SampleID: req("RRRRBB"),
-  SampleDate: req("RCRROR"),
-  Geologist: req("RCRROR"),
-  SampleDepth_cm: req("RRBBBB"),
-  SampleWeight_kg: req("RRBBBB"),
-  "PL-X_mE": req("RCBBRR"),
-  "PL-Y_mN": req("RCBBRR"),
-  X_mE: req("RCBBBO"),
-  Y_mN: req("RCBBBO"),
-  Z_m: req("OCBBBO"),
-  Datum_Zone: req("RCOOOO"),
-  Lithology: req("RCBBBB"),
-  Alteration: req("RCBBBB"),
-  "Rego-Regime": req("RCBBBB"),
-  "Rego-Type": req("RCBBBB"),
-  RegoThick_cm: req("RCBBBB"),
-  SoilColour: req("RCBBBB"),
-  SoilType: req("RCBBBB"),
-  Landform: req("RCBBBB"),
-  SlopeSteep: req("RCBBBB"),
-};
-const CODE_LISTS: Partial<Record<ColumnName, string[]>> = {
-  Geologist: codes.geologists,
-  Lithology: codes.lithology,
-  Alteration: codes.alteration,
-  "Rego-Regime": codes.regoRegime,
-  "Rego-Type": codes.regoType,
-  SoilColour: codes.soilColour,
-  SoilType: codes.soilType,
-  Landform: codes.landform,
-  SlopeSteep: codes.slopeSteep,
-};
-const FDUP_SKIP: ColumnName[] = [
+const RULE_ID = new Map<string, string>(Object.entries(RULES).map(([id, name]) => [name, id]));
+const squeeze = (v: string): string => v.toUpperCase().replace(/\s+/g, "");
+const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+export function fileNameExample(settings: Settings): string {
+  return `16122026_${settings.fileName.title}_${settings.fileName.permitPrefix}3796_DE.xlsx`;
+}
+
+/** Fill a loaded settings file with the defaults for anything missing or of the wrong type. */
+export function normalizeSettings(raw: unknown): Settings {
+  const d = DEFAULT_SETTINGS;
+  if (!isRecord(raw)) return d;
+  const str = (v: unknown, fallback: string): string => (typeof v === "string" && v.trim() !== "" ? v : fallback);
+  const num = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+  const nums = (v: unknown, fallback: number[]): number[] =>
+    Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : fallback;
+  const fileName = isRecord(raw["fileName"]) ? raw["fileName"] : {};
+  const limitsIn = isRecord(raw["limits"]) ? raw["limits"] : {};
+  const qaqc = isRecord(raw["qaqc"]) ? raw["qaqc"] : {};
+  const limits = { ...d.limits };
+  for (const key of Object.keys(limits) as (keyof Limits)[]) limits[key] = num(limitsIn[key], d.limits[key]);
+  const columns: ColumnDef[] = [];
+  if (Array.isArray(raw["columns"])) {
+    for (const c of raw["columns"]) {
+      if (isRecord(c) && typeof c["key"] === "string" && typeof c["label"] === "string" && !columns.some((x) => x.key === c["key"]))
+        columns.push({ key: c["key"], label: c["label"] });
+    }
+  }
+  for (const c of d.columns) if (!columns.some((x) => x.key === c.key)) columns.push(c);
+  const lists: Record<string, string[]> = { ...d.lists };
+  if (isRecord(raw["lists"])) {
+    for (const [k, v] of Object.entries(raw["lists"]))
+      if (Array.isArray(v)) lists[k] = v.filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x));
+  }
+  const requirements: Record<string, string> = { ...d.requirements };
+  if (isRecord(raw["requirements"])) {
+    for (const [k, v] of Object.entries(raw["requirements"]))
+      if (typeof v === "string" && /^[RBOC]{6}$/.test(v)) requirements[k] = v;
+  }
+  const rules: Record<string, RuleMode> = { ...d.rules };
+  if (isRecord(raw["rules"])) {
+    for (const [k, v] of Object.entries(raw["rules"]))
+      if (k in RULES && (v === "default" || v === "error" || v === "warning" || v === "off")) rules[k] = v;
+  }
+  return {
+    version: 1,
+    fileName: { title: str(fileName["title"], d.fileName.title), permitPrefix: typeof fileName["permitPrefix"] === "string" ? fileName["permitPrefix"] : d.fileName.permitPrefix },
+    sheetName: str(raw["sheetName"], d.sheetName),
+    headerRow: Math.max(1, Math.round(num(raw["headerRow"], d.headerRow))),
+    columns,
+    limits,
+    qaqc: {
+      cycle: Math.max(1, Math.round(num(qaqc["cycle"], d.qaqc.cycle))),
+      blankPositions: nums(qaqc["blankPositions"], d.qaqc.blankPositions),
+      stdPositions: nums(qaqc["stdPositions"], d.qaqc.stdPositions),
+      fdupEvery: Math.max(0, Math.round(num(qaqc["fdupEvery"], d.qaqc.fdupEvery))),
+    },
+    lists,
+    requirements,
+    rules,
+  };
+}
+
+const FDUP_SKIP: string[] = [
   "Num",
   "SampleID",
   "SampleType",
   "SampleWeight_kg",
   "SiteDescription",
 ];
-const ALIASES: Partial<Record<ColumnName, string[]>> = {
+const ALIASES: Record<string, string[]> = {
   Campaign: ["CAMPAIN"],
   "PL-X_mE": ["PLANNEDXME"],
   "PL-Y_mN": ["PLANNEDYMN"],
@@ -242,17 +294,19 @@ export interface ParsedFileName {
   permit: string;
   geologist: string;
 }
-const STRICT_NAME = /^(\d{2})(\d{2})(\d{4})_Field Data Capture Sheet_PR(\d+)_([A-Z]{2,4})\.xlsx$/;
-const LENIENT_NAME =
-  /^(\d{2})(\d{2})(\d{4})[_\s-]+field[_\s]+data[_\s]+capture[_\s]+sheet[_\s-]+(?:PR)?(\d+)[_\s-]+([A-Za-z]+)\.xlsx?$/i;
-
-export function parseFileName(fileName: string): ParsedFileName {
-  const strict = STRICT_NAME.exec(fileName);
-  const m = strict ?? LENIENT_NAME.exec(fileName);
+export function parseFileName(fileName: string, settings: Settings = DEFAULT_SETTINGS): ParsedFileName {
+  const words = settings.fileName.title.trim().split(/\s+/).map(escapeRe);
+  const prefix = escapeRe(settings.fileName.permitPrefix);
+  const pattern = `DDMMYYYY_${settings.fileName.title}_${settings.fileName.permitPrefix}<permit>_<geologist>.xlsx`;
+  const example = fileNameExample(settings);
+  const strict = new RegExp(`^(\\d{2})(\\d{2})(\\d{4})_${words.join(" ")}_${prefix}(\\d+)_([A-Z]{2,4})\\.xlsx$`).exec(fileName);
+  const m =
+    strict ??
+    new RegExp(`^(\\d{2})(\\d{2})(\\d{4})[_\\s-]+${words.join("[_\\s]+")}[_\\s-]+(?:${prefix})?(\\d+)[_\\s-]+([A-Za-z]+)\\.xlsx?$`, "i").exec(fileName);
   if (!m) {
     return {
       standard: false,
-      reason: `“${fileName}” does not follow DDMMYYYY_Field Data Capture Sheet_PR<permit>_<geologist>.xlsx (e.g. ${FILE_NAME_EXAMPLE})`,
+      reason: `“${fileName}” does not follow ${pattern} (e.g. ${example})`,
       dateSerial: null,
       permit: "",
       geologist: "",
@@ -261,7 +315,7 @@ export function parseFileName(fileName: string): ParsedFileName {
   const dateSerial = dateToSerial(Number(m[3]), Number(m[2]), Number(m[1]));
   let reason = "";
   if (!strict) {
-    reason = `“${fileName}” is close but not exact: use DDMMYYYY_Field Data Capture Sheet_PR<permit>_<geologist>.xlsx (e.g. ${FILE_NAME_EXAMPLE})`;
+    reason = `“${fileName}” is close but not exact: use ${pattern} (e.g. ${example})`;
   } else if (dateSerial === null) {
     reason = `“${m[1]}${m[2]}${m[3]}” at the start of the file name is not a valid DDMMYYYY date`;
   }
@@ -369,41 +423,49 @@ function validateSheet(
   sheet: SheetInput,
   headerIdx: number,
   today: number,
+  settings: Settings,
 ): Draft {
   const result = emptyResult(fileName, sheet.name);
   const sampleIds = new Map<string, RowResult[]>();
+  const columns = settings.columns;
+  const keys = columns.map((c) => c.key);
+  const labels = new Map(columns.map((c) => [c.key, c.label]));
+  const labelOf = (key: string): string => labels.get(key) ?? key;
+  const L = settings.limits;
   const fileIssue = (severity: Severity, rule: string, message: string, value = "") => {
-    result.fileIssues.push({ excelRow: null, column: null, severity, rule, message, value });
+    const sev = applyMode(settings, rule, severity);
+    if (sev) result.fileIssues.push({ excelRow: null, column: null, severity: sev, rule, message, value });
   };
 
   // 1. file name standard
   if (!parsed.standard) fileIssue("error", RULES.fileName, parsed.reason, fileName);
 
   // 1b. sheet name
-  if (sheet.name !== REQUIRED_SHEET_NAME) {
+  if (sheet.name !== settings.sheetName) {
     fileIssue(
       "error",
       RULES.sheetName,
-      `The sheet holding the data is named “${sheet.name}”; it must be named “${REQUIRED_SHEET_NAME}”`,
+      `The sheet holding the data is named “${sheet.name}”; it must be named “${settings.sheetName}”`,
       sheet.name,
     );
   }
 
   // 3. header row and column names
-  if (headerIdx + 1 !== HEADER_ROW) {
+  if (headerIdx + 1 !== settings.headerRow) {
     fileIssue(
       "error",
       RULES.headers,
-      `Column names are in row ${headerIdx + 1}; they must be in row ${HEADER_ROW}`,
+      `Column names are in row ${headerIdx + 1}; they must be in row ${settings.headerRow}`,
     );
   }
   const headerCells = sheet.rows[headerIdx] ?? [];
   const actual = headerCells.map((c) => (c.v === null ? "" : String(c.v).trim()));
   while (actual.length > 0 && actual[actual.length - 1] === "") actual.pop();
-  const matches = (name: ColumnName, found: string): boolean =>
-    norm(found) === norm(name) || (ALIASES[name] ?? []).includes(norm(found));
+  const matches = (col: ColumnDef, found: string): boolean =>
+    found !== "" && (norm(found) === norm(col.label) || (ALIASES[col.key] ?? []).includes(norm(found)));
   let positional = 0;
-  EXPECTED_COLUMNS.forEach((name, i) => {
+  columns.forEach((col, i) => {
+    const name = col.label;
     const found = actual[i] ?? "";
     if (found !== name) {
       fileIssue(
@@ -415,26 +477,26 @@ function validateSheet(
         found,
       );
     }
-    if (matches(name, found)) positional++;
+    if (matches(col, found)) positional++;
   });
-  for (let i = EXPECTED_COLUMNS.length; i < actual.length; i++) {
+  for (let i = columns.length; i < actual.length; i++) {
     const found = actual[i] ?? "";
     if (found !== "")
       fileIssue("error", RULES.headers, `Column ${columnLetter(i)}: unexpected extra column “${found}”`, found);
   }
   // map columns: by position when the layout is mostly right, otherwise by name
-  const colIndex = new Map<ColumnName, number>();
-  if (positional >= 20) {
-    EXPECTED_COLUMNS.forEach((name, i) => {
-      if ((actual[i] ?? "") !== "") colIndex.set(name, i);
+  const colIndex = new Map<string, number>();
+  if (positional >= Math.ceil(columns.length * 0.6)) {
+    columns.forEach((col, i) => {
+      if ((actual[i] ?? "") !== "") colIndex.set(col.key, i);
     });
   } else {
     const used = new Set<number>();
-    for (const name of EXPECTED_COLUMNS) {
-      const idx = actual.findIndex((found, i) => !used.has(i) && matches(name, found));
+    for (const col of columns) {
+      const idx = actual.findIndex((found, i) => !used.has(i) && matches(col, found));
       if (idx >= 0) {
         used.add(idx);
-        colIndex.set(name, idx);
+        colIndex.set(col.key, idx);
       }
     }
   }
@@ -461,20 +523,20 @@ function validateSheet(
   // ---- data rows
   interface Row {
     res: RowResult;
-    get: (c: ColumnName) => Cell;
-    text: (c: ColumnName) => string;
-    num: (c: ColumnName) => number | null;
+    get: (c: string) => Cell;
+    text: (c: string) => string;
+    num: (c: string) => number | null;
     type: SampleType | null;
   }
   const rows: Row[] = [];
   for (let r = headerIdx + 1; r < sheet.rows.length; r++) {
     const raw = sheet.rows[r] ?? [];
-    const get = (c: ColumnName): Cell => {
+    const get = (c: string): Cell => {
       const i = colIndex.get(c);
       return i === undefined ? EMPTY : (raw[i] ?? EMPTY);
     };
-    if (!EXPECTED_COLUMNS.some((c) => c !== "Num" && !isBlank(get(c)))) continue;
-    const text = (c: ColumnName): string => display(get(c)).trim();
+    if (!keys.some((c) => c !== "Num" && !isBlank(get(c)))) continue;
+    const text = (c: string): string => display(get(c)).trim();
     const typeText = text("SampleType");
     const type = TYPES.find((t) => t.toUpperCase() === typeText.toUpperCase()) ?? null;
     rows.push({
@@ -494,17 +556,21 @@ function validateSheet(
       type,
     });
   }
-  const add = (row: Row, column: ColumnName | null, severity: Severity, rule: string, message: string) => {
+  const add = (row: Row, column: string | null, severity: Severity, rule: string, message: string) => {
+    const sev = applyMode(settings, rule, severity);
+    if (!sev) return;
+    const label = column === null ? null : labelOf(column);
     row.res.issues.push({
       excelRow: row.res.excelRow,
-      column,
-      severity,
+      column: label,
+      severity: sev,
       rule,
-      message,
+      // messages are written with the built-in column name; show the header text the user chose
+      message: column !== null && label !== null && label !== column ? message.split(column).join(label) : message,
       value: column ? display(row.get(column)) : "",
     });
   };
-  const has = (c: ColumnName): boolean => colIndex.has(c);
+  const has = (c: string): boolean => colIndex.has(c);
 
   // parents for field duplicates: first non-Fdup row with the same SiteID
   const bySite = new Map<string, Row>();
@@ -538,8 +604,8 @@ function validateSheet(
 
     // required / must be blank, by SampleType
     if (typeIdx >= 0 && type !== null) {
-      for (const col of EXPECTED_COLUMNS) {
-        const rule = REQUIREMENTS[col]?.[typeIdx];
+      for (const col of keys) {
+        const rule = settings.requirements[col]?.[typeIdx];
         if (!rule || !has(col)) continue;
         const blank = isBlank(row.get(col));
         if (blank && (rule === "R" || rule === "C"))
@@ -550,7 +616,7 @@ function validateSheet(
     }
 
     // spaces
-    for (const col of EXPECTED_COLUMNS) {
+    for (const col of keys) {
       if (col === "SiteDescription") continue;
       const v = row.get(col).v;
       if (typeof v === "string" && v.trim() !== "" && v !== v.trim())
@@ -558,7 +624,7 @@ function validateSheet(
     }
 
     // integers
-    const intCol = (col: ColumnName): number | null => {
+    const intCol = (col: string): number | null => {
       const cell = row.get(col);
       if (isBlank(cell)) return null;
       const n = toNumber(cell);
@@ -572,7 +638,7 @@ function validateSheet(
       }
       return n;
     };
-    const decCol = (col: ColumnName): number | null => {
+    const decCol = (col: string): number | null => {
       const cell = row.get(col);
       if (isBlank(cell)) return null;
       const n = toNumber(cell);
@@ -600,13 +666,11 @@ function validateSheet(
 
     // Priority
     const priority = row.text("Priority");
-    if (priority !== "" && !/^Priority ?\d+$/.test(priority))
+    if (priority !== "" && (settings.lists["Priority"] ?? []).length === 0 && !/^Priority ?\d+$/.test(priority))
       add(row, "Priority", "error", RULES.format, `“${priority}” is not a valid priority (e.g. Priority 1)`);
 
     // Permit
     if (permit !== null) {
-      if (!codes.permits.includes(String(permit)))
-        add(row, "Permit Num", "error", RULES.codeList, `Permit ${permit} is not in the permit list`);
       if (refPermit && String(permit) !== refPermit)
         add(row, "Permit Num", "error", RULES.fileVsData, `Permit ${permit} differs from the ${refSource} (${refPermit})`);
     }
@@ -666,8 +730,8 @@ function validateSheet(
     // SampleID
     const sampleText = row.text("SampleID");
     if (sampleText !== "") {
-      if (!/^\d{7}$/.test(sampleText)) {
-        add(row, "SampleID", "error", RULES.format, `SampleID “${sampleText}” must be a 7-digit number`);
+      if (!new RegExp(`^\\d{${L.sampleIdDigits}}$`).test(sampleText)) {
+        add(row, "SampleID", "error", RULES.format, `SampleID “${sampleText}” must be a ${L.sampleIdDigits}-digit number`);
       } else {
         const n = Number(sampleText);
         const first = seenSample.get(sampleText);
@@ -680,19 +744,21 @@ function validateSheet(
         if (lastSampleId !== null && n !== lastSampleId + 1 && first === undefined)
           add(row, "SampleID", "warning", RULES.gaps, `SampleID jumps from ${lastSampleId} to ${n}; explain the gap`);
         lastSampleId = n;
-        // QAQC insertion: Blank at 1, 101, 201…; STD at 35 and 85 of each 100; Fdup every 40th
-        const p100 = n % 100;
+        // QAQC insertion positions inside each cycle of SampleIDs
+        const q = settings.qaqc;
+        const pos = n % q.cycle;
+        const fdupDue = q.fdupEvery > 0 && n % q.fdupEvery === 0;
         if (type !== null) {
-          if (p100 === 1 && type !== "Blank")
-            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is position 1 of a 100-sample sequence: a Blank is expected, found ${type}`);
-          if ((p100 === 35 || p100 === 85) && type !== "STD")
-            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is position ${p100} of a 100-sample sequence: a STD is expected, found ${type}`);
-          if (n % 40 === 0 && type !== "Fdup")
-            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is a 40th sample: a Fdup is expected, found ${type}`);
-          if (type === "STD" && p100 !== 35 && p100 !== 85)
-            add(row, "SampleType", "warning", RULES.qaqc, `STD at SampleID ${n}: standards are expected at positions 35 and 85 of each 100`);
-          if (type === "Fdup" && n % 40 !== 0)
-            add(row, "SampleType", "warning", RULES.qaqc, `Fdup at SampleID ${n}: field duplicates are expected at every 40th sample`);
+          if (q.blankPositions.includes(pos) && type !== "Blank")
+            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is position ${pos} of a ${q.cycle}-sample sequence: a Blank is expected, found ${type}`);
+          if (q.stdPositions.includes(pos) && type !== "STD")
+            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is position ${pos} of a ${q.cycle}-sample sequence: a STD is expected, found ${type}`);
+          if (fdupDue && type !== "Fdup")
+            add(row, "SampleType", "warning", RULES.qaqc, `SampleID ${n} is a multiple of ${q.fdupEvery}: a Fdup is expected, found ${type}`);
+          if (type === "STD" && q.stdPositions.length > 0 && !q.stdPositions.includes(pos))
+            add(row, "SampleType", "warning", RULES.qaqc, `STD at SampleID ${n}: standards are expected at positions ${q.stdPositions.join(", ")} of each ${q.cycle}`);
+          if (type === "Fdup" && q.fdupEvery > 0 && !fdupDue)
+            add(row, "SampleType", "warning", RULES.qaqc, `Fdup at SampleID ${n}: field duplicates are expected at every multiple of ${q.fdupEvery}`);
         }
       }
     }
@@ -719,18 +785,18 @@ function validateSheet(
 
     // Geologist
     const geo = row.text("Geologist");
-    if (date !== null && geo === "" && has("Geologist") && !row.res.issues.some((x) => x.column === "Geologist"))
+    if (date !== null && geo === "" && has("Geologist") && !row.res.issues.some((x) => x.column === labelOf("Geologist")))
       add(row, "Geologist", "error", RULES.required, "Geologist is required when SampleDate is filled");
     if (geo !== "" && refGeo && geo.toUpperCase() !== refGeo)
       add(row, "Geologist", "error", RULES.fileVsData, `Geologist ${geo} differs from the ${refSource} (${refGeo})`);
 
-    // code lists
-    for (const col of EXPECTED_COLUMNS) {
-      const list = CODE_LISTS[col];
+    // code lists (dropdown lists); an empty list is not checked
+    for (const col of keys) {
+      const list = settings.lists[col];
       const v = row.text(col);
-      if (!list || v === "") continue;
+      if (col === "SampleType" || !list || list.length === 0 || v === "") continue;
       if (list.includes(v)) continue;
-      const hit = list.find((code) => code.toUpperCase() === v.toUpperCase().replace(/\s+/g, ""));
+      const hit = list.find((code) => squeeze(code) === squeeze(v));
       add(
         row,
         col,
@@ -741,48 +807,50 @@ function validateSheet(
     }
 
     // ranges
-    if (depth !== null && (depth < 20 || depth > 60))
-      add(row, "SampleDepth_cm", "warning", RULES.range, `SampleDepth_cm ${depth} is outside the 20–60 cm protocol range`);
+    if (depth !== null && (depth < L.depthMin || depth > L.depthMax))
+      add(row, "SampleDepth_cm", "warning", RULES.range, `SampleDepth_cm ${depth} is outside the ${L.depthMin}–${L.depthMax} cm protocol range`);
     if (weight !== null) {
       if (weight <= 0) add(row, "SampleWeight_kg", "error", RULES.format, "SampleWeight_kg must be greater than 0");
-      else if (weight < 8) add(row, "SampleWeight_kg", "warning", RULES.range, `SampleWeight_kg ${fmtNum(weight)} is below the expected 8 kg`);
-      else if (weight > 50) add(row, "SampleWeight_kg", "warning", RULES.range, `SampleWeight_kg ${fmtNum(weight)} looks too high; check the unit is kg, not g`);
+      else if (weight < L.weightMin) add(row, "SampleWeight_kg", "warning", RULES.range, `SampleWeight_kg ${fmtNum(weight)} is below the expected ${L.weightMin} kg`);
+      else if (weight > L.weightMax) add(row, "SampleWeight_kg", "warning", RULES.range, `SampleWeight_kg ${fmtNum(weight)} looks too high; check the unit is kg, not g`);
     }
     if (thick !== null) {
-      if (thick < 5 || thick > 200) add(row, "RegoThick_cm", "warning", RULES.range, `RegoThick_cm ${thick} is outside the 5–200 cm range`);
-      else if (thick % 5 !== 0) add(row, "RegoThick_cm", "warning", RULES.range, `RegoThick_cm ${thick} is not a 5 cm step`);
+      if (thick < L.thickMin || thick > L.thickMax) add(row, "RegoThick_cm", "warning", RULES.range, `RegoThick_cm ${thick} is outside the ${L.thickMin}–${L.thickMax} cm range`);
+      else if (L.thickStep > 0 && thick % L.thickStep !== 0) add(row, "RegoThick_cm", "warning", RULES.range, `RegoThick_cm ${thick} is not a ${L.thickStep} cm step`);
     }
 
     // coordinates
     const digits = (n: number): number => String(Math.trunc(Math.abs(n))).length;
-    const coord = (col: ColumnName, n: number | null, want: number) => {
+    const coord = (col: string, n: number | null, want: number) => {
       if (n !== null && digits(n) !== want)
         add(row, col, "error", RULES.format, `${col} must have ${want} digits before the decimal point (UTM metres)`);
     };
-    if (x !== null && y !== null && digits(x) === 7 && digits(y) === 6) {
+    const E = L.eastingDigits;
+    const N = L.northingDigits;
+    if (E !== N && x !== null && y !== null && digits(x) === N && digits(y) === E) {
       add(row, "X_mE", "error", RULES.format, "X_mE and Y_mN look swapped");
     } else {
-      coord("X_mE", x, 6);
-      coord("Y_mN", y, 7);
+      coord("X_mE", x, E);
+      coord("Y_mN", y, N);
     }
-    if (plx !== null && ply !== null && digits(plx) === 7 && digits(ply) === 6) {
+    if (E !== N && plx !== null && ply !== null && digits(plx) === N && digits(ply) === E) {
       add(row, "PL-X_mE", "error", RULES.format, "PL-X_mE and PL-Y_mN look swapped");
     } else {
-      coord("PL-X_mE", plx, 6);
-      coord("PL-Y_mN", ply, 7);
+      coord("PL-X_mE", plx, E);
+      coord("PL-Y_mN", ply, N);
     }
     // 4. planned vs actual
     if (plx !== null && ply !== null && x !== null && y !== null) {
       const d = Math.hypot(x - plx, y - ply);
-      if (d >= MAX_PLANNED_DISTANCE_M)
-        add(row, "X_mE", "error", RULES.distance, `Actual position is ${fmtNum(d)} m from the planned point (must be less than ${MAX_PLANNED_DISTANCE_M} m)`);
-      else if (d > WARN_PLANNED_DISTANCE_M)
-        add(row, "X_mE", "warning", RULES.distance, `Actual position is ${fmtNum(d)} m from the planned point (investigate above ${WARN_PLANNED_DISTANCE_M} m)`);
+      if (d >= L.maxDistance)
+        add(row, "X_mE", "error", RULES.distance, `Actual position is ${fmtNum(d)} m from the planned point (must be less than ${L.maxDistance} m)`);
+      else if (d > L.warnDistance)
+        add(row, "X_mE", "warning", RULES.distance, `Actual position is ${fmtNum(d)} m from the planned point (investigate above ${L.warnDistance} m)`);
     }
 
     // Datum
     const datum = row.text("Datum_Zone");
-    if (datum !== "" && !/^\d{1,2}[NS]$/.test(datum))
+    if (datum !== "" && (settings.lists["Datum_Zone"] ?? []).length === 0 && !/^\d{1,2}[NS]$/.test(datum))
       add(row, "Datum_Zone", "error", RULES.format, `Datum_Zone “${datum}” must look like 29N`);
 
     // field duplicate vs parent
@@ -792,7 +860,7 @@ function validateSheet(
       if (!parent) {
         add(row, "SampleType", "error", RULES.fdup, "No parent sample found for this field duplicate (same SiteID)");
       } else {
-        for (const col of EXPECTED_COLUMNS) {
+        for (const col of keys) {
           if (FDUP_SKIP.includes(col) || !has(col)) continue;
           const a = row.get(col);
           const b = parent.get(col);
@@ -803,7 +871,7 @@ function validateSheet(
             add(row, col, "error", RULES.fdup, `${col} “${display(a)}” differs from the parent sample (“${display(b)}”, row ${parent.res.excelRow})`);
         }
         const pw = parent.num("SampleWeight_kg");
-        if (weight !== null && pw !== null && pw > 0 && Math.abs(weight - pw) / pw > 0.2)
+        if (weight !== null && pw !== null && pw > 0 && Math.abs(weight - pw) / pw > L.fdupWeightTolerancePct / 100)
           add(row, "SampleWeight_kg", "warning", RULES.fdup, `Weight ${fmtNum(weight)} kg is not close to the parent (${fmtNum(pw)} kg)`);
       }
     }
@@ -851,7 +919,7 @@ function validateSheet(
     const mode = Number(mostCommon(steps.map((s) => String(Math.round(s.step)))));
     if (steps.length >= 3 && Number.isFinite(mode)) {
       for (const s of steps) {
-        if (Math.abs(s.step - mode) > 5)
+        if (Math.abs(s.step - mode) > L.spacingTolerance)
           add(s.r, "PL-X_mE", "warning", RULES.spacing, `Planned spacing to the previous point is ${fmtNum(s.step)} m per point; the rest of ${traverse} is ${mode} m`);
       }
     }
@@ -868,7 +936,13 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function finalize(result: SheetResult): SheetResult {
+function applyMode(settings: Settings, rule: string, severity: Severity): Severity | null {
+  const mode = settings.rules[RULE_ID.get(rule) ?? ""] ?? "default";
+  if (mode === "off") return null;
+  return mode === "default" ? severity : mode;
+}
+
+function finalize(result: SheetResult, settings: Settings): SheetResult {
   const errorCells = new Set<string>();
   let errors = 0;
   let warnings = 0;
@@ -913,7 +987,7 @@ function finalize(result: SheetResult): SheetResult {
   result.errorCount = errors;
   result.warningCount = warnings;
   result.rowsWithErrors = rowsWithErrors;
-  result.cellsChecked = result.rows.length * EXPECTED_COLUMNS.length;
+  result.cellsChecked = result.rows.length * settings.columns.length;
   result.cellsWithErrors = errorCells.size;
   result.accuracy =
     result.cellsChecked === 0
@@ -959,22 +1033,30 @@ function finalize(result: SheetResult): SheetResult {
 }
 
 /** Validate a batch of workbooks. Returns one result per sheet that holds data (at least one per file). */
-export function validateFiles(files: FileInput[], today: number = todaySerial()): SheetResult[] {
+export function validateFiles(
+  files: FileInput[],
+  settings: Settings = DEFAULT_SETTINGS,
+  today: number = todaySerial(),
+): SheetResult[] {
   const drafts: Draft[] = [];
+  const push = (list: Issue[], issue: Issue) => {
+    const sev = applyMode(settings, issue.rule, issue.severity);
+    if (sev) list.push({ ...issue, severity: sev });
+  };
   for (const file of files) {
-    const parsed = parseFileName(file.fileName);
+    const parsed = parseFileName(file.fileName, settings);
     let found = false;
     for (const sheet of file.sheets) {
       const headerIdx = findHeaderRow(sheet);
       if (headerIdx === null) continue;
       found = true;
-      drafts.push(validateSheet(file.fileName, parsed, sheet, headerIdx, today));
+      drafts.push(validateSheet(file.fileName, parsed, sheet, headerIdx, today, settings));
     }
     if (!found) {
       const result = emptyResult(file.fileName, "—");
       if (!parsed.standard)
-        result.fileIssues.push({ excelRow: null, column: null, severity: "error", rule: RULES.fileName, message: parsed.reason, value: file.fileName });
-      result.fileIssues.push({
+        push(result.fileIssues, { excelRow: null, column: null, severity: "error", rule: RULES.fileName, message: parsed.reason, value: file.fileName });
+      push(result.fileIssues, {
         excelRow: null,
         column: null,
         severity: "error",
@@ -982,12 +1064,12 @@ export function validateFiles(files: FileInput[], today: number = todaySerial())
         message: "No sheet with the Num and Programme column names was found in this file",
         value: "",
       });
-      result.fileIssues.push({
+      push(result.fileIssues, {
         excelRow: null,
         column: null,
         severity: "error",
         rule: RULES.sheetName,
-        message: `No sheet holding data; the data sheet must be named “${REQUIRED_SHEET_NAME}”`,
+        message: `No sheet holding data; the data sheet must be named “${settings.sheetName}”`,
         value: file.sheets.map((s) => s.name).join(", "),
       });
       drafts.push({ result, sampleIds: new Map() });
@@ -1006,9 +1088,9 @@ export function validateFiles(files: FileInput[], today: number = todaySerial())
         .map((p) => `${p.draft.result.fileName} / ${p.draft.result.sheetName}`)
         .join(", ");
       for (const row of place.rows) {
-        row.issues.push({
+        push(row.issues, {
           excelRow: row.excelRow,
-          column: "SampleID",
+          column: settings.columns.find((c) => c.key === "SampleID")?.label ?? "SampleID",
           severity: "error",
           rule: RULES.duplicates,
           message: `SampleID ${id} is also used in ${others}`,
@@ -1017,7 +1099,7 @@ export function validateFiles(files: FileInput[], today: number = todaySerial())
       }
     }
   }
-  return drafts.map((d) => finalize(d.result));
+  return drafts.map((d) => finalize(d.result, settings));
 }
 
 export interface Totals {
