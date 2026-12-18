@@ -77,7 +77,10 @@ function run(f: FileInput, settings: Settings = DEFAULT_SETTINGS) {
   const [result] = validateFiles([f], settings, DAY);
   if (!result) throw new Error("no result");
   const all = [...result.fileIssues, ...result.rows.flatMap((r) => r.issues)];
-  return { result, errors: (rule: string) => all.filter((i) => i.rule === rule && i.severity === "error") };
+  return {
+    result,
+    errors: (rule: string) => all.filter((i) => i.rule === rule && i.severity === "error"),
+  };
 }
 
 describe("field data validation", () => {
@@ -88,8 +91,16 @@ describe("field data validation", () => {
   });
 
   it("flags a file name that is not the standard", () => {
-    expect(run(file({ name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx" })).errors(RULES.fileName)).toHaveLength(1);
-    expect(run(file({ name: "32132026_Field Data Capture Sheet_PR3419_MV.xlsx" })).errors(RULES.fileName)).toHaveLength(1);
+    expect(
+      run(file({ name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx" })).errors(
+        RULES.fileName,
+      ),
+    ).toHaveLength(1);
+    expect(
+      run(file({ name: "32132026_Field Data Capture Sheet_PR3419_MV.xlsx" })).errors(
+        RULES.fileName,
+      ),
+    ).toHaveLength(1);
     expect(run(file({})).errors(RULES.fileName)).toHaveLength(0);
   });
 
@@ -102,10 +113,20 @@ describe("field data validation", () => {
   it("compares permit, geologist and date in the file name with the data", () => {
     const { errors } = run(
       file({
-        rows: [sofRow({ "Permit Num": text(3446), Geologist: text("DE"), SampleDate: { v: DAY - 1, isDate: true } })],
+        rows: [
+          sofRow({
+            "Permit Num": text(3446),
+            Geologist: text("DE"),
+            SampleDate: { v: DAY - 1, isDate: true },
+          }),
+        ],
       }),
     );
-    expect(errors(RULES.fileVsData).map((i) => i.column).sort()).toEqual(["Geologist", "Permit Num", "SampleDate"]);
+    expect(
+      errors(RULES.fileVsData)
+        .map((i) => i.column)
+        .sort(),
+    ).toEqual(["Geologist", "Permit Num", "SampleDate"]);
   });
 
   it("requires the column names in row 6", () => {
@@ -125,7 +146,8 @@ describe("field data validation", () => {
   });
 
   it("requires the actual position to be less than 60 m from the planned point", () => {
-    const at = (dx: number) => run(file({ rows: [sofRow({ X_mE: text(365080 + dx), Y_mN: text(2530908) })] }));
+    const at = (dx: number) =>
+      run(file({ rows: [sofRow({ X_mE: text(365080 + dx), Y_mN: text(2530908) })] }));
     expect(at(59.9).errors(RULES.distance)).toHaveLength(0);
     expect(at(60).errors(RULES.distance)).toHaveLength(1);
     expect(at(104).errors(RULES.distance)).toHaveLength(1);
@@ -158,30 +180,75 @@ describe("field data validation", () => {
       Landform: text(null),
       SlopeSteep: text(null),
     });
-    expect(run(file({ rows: [std] })).errors(RULES.mustBeBlank).map((i) => i.column)).toEqual(["Target"]);
+    expect(
+      run(file({ rows: [std] }))
+        .errors(RULES.mustBeBlank)
+        .map((i) => i.column),
+    ).toEqual(["Target"]);
     const missing = run(file({ rows: [sofRow({ Lithology: text(null) })] }));
     expect(missing.errors(RULES.required).map((i) => i.column)).toEqual(["Lithology"]);
   });
 
   it("rejects codes that are not in the lists and SiteIDs that do not match", () => {
-    const { errors } = run(file({ rows: [sofRow({ Lithology: text("reg"), SoilType: text("ZZ"), SiteID: text("INFL_T030-999") })] }));
+    const { errors } = run(
+      file({
+        rows: [
+          sofRow({ Lithology: text("reg"), SoilType: text("ZZ"), SiteID: text("INFL_T030-999") }),
+        ],
+      }),
+    );
     expect(errors(RULES.codeList).map((i) => i.column)).toEqual(["Lithology", "SoilType"]);
     expect(errors(RULES.consistency).map((i) => i.column)).toEqual(["SiteID"]);
   });
 
   it("rejects a SampleID used twice and a field duplicate that differs from its parent", () => {
-    const dup = run(file({ rows: [sofRow(), sofRow({ Num: text(2), Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747) })] }));
+    const dup = run(
+      file({
+        rows: [
+          sofRow(),
+          sofRow({
+            Num: text(2),
+            Point: text(533),
+            SiteID: text("INFL_T030-533"),
+            "Field Sequence": text(841),
+            GPS_Point: text(747),
+          }),
+        ],
+      }),
+    );
     expect(dup.errors(RULES.duplicates).map((i) => i.column)).toEqual(["SampleID"]);
-    const fdup = run(file({ rows: [sofRow({ SampleID: text(1006999) }), sofRow({ SampleType: text("Fdup"), SampleID: text(1007000), SoilColour: text("GRY") })] }));
+    const fdup = run(
+      file({
+        rows: [
+          sofRow({ SampleID: text(1006999) }),
+          sofRow({ SampleType: text("Fdup"), SampleID: text(1007000), SoilColour: text("GRY") }),
+        ],
+      }),
+    );
     expect(fdup.errors(RULES.fdup).map((i) => i.column)).toEqual(["SoilColour"]);
   });
 
   it("requires Num, counting up one by one", () => {
-    const second = { Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747), SampleID: text(1006984) };
-    const rows = (num: number | null) => file({ rows: [sofRow(), sofRow({ ...second, Num: text(num) })] });
+    const second = {
+      Point: text(533),
+      SiteID: text("INFL_T030-533"),
+      "Field Sequence": text(841),
+      GPS_Point: text(747),
+      SampleID: text(1006984),
+    };
+    const rows = (num: number | null) =>
+      file({ rows: [sofRow(), sofRow({ ...second, Num: text(num) })] });
     expect(run(rows(2)).result.errorCount + run(rows(2)).result.warningCount).toBe(0);
-    expect(run(rows(null)).errors(RULES.required).map((i) => i.column)).toEqual(["Num"]);
-    expect(run(rows(1)).errors(RULES.duplicates).map((i) => i.column)).toEqual(["Num"]);
+    expect(
+      run(rows(null))
+        .errors(RULES.required)
+        .map((i) => i.column),
+    ).toEqual(["Num"]);
+    expect(
+      run(rows(1))
+        .errors(RULES.duplicates)
+        .map((i) => i.column),
+    ).toEqual(["Num"]);
     expect(run(rows(5)).result.warningCount).toBe(1);
   });
 
@@ -214,24 +281,62 @@ describe("field data validation", () => {
         header,
         rows: [
           station(0),
-          station(1, { "Permit Num": text(3446), X_mE: text(365300), Lithology: text(null), SampleDepth_cm: text(15), Alteration: text("ZZ"), SoilType: text("CS ") }),
+          station(1, {
+            "Permit Num": text(3446),
+            X_mE: text(365300),
+            Lithology: text(null),
+            SampleDepth_cm: text(15),
+            Alteration: text("ZZ"),
+            SoilType: text("CS "),
+          }),
           station(2, { SampleType: text("STD"), SampleID: text(1006990) }),
-          station(3, { SampleID: text(1006983), "Field Sequence": text(800), Traverse_Num: text("INFL_T030") }),
+          station(3, {
+            SampleID: text(1006983),
+            "Field Sequence": text(800),
+            Traverse_Num: text("INFL_T030"),
+          }),
           station(4, { SiteID: text("INFL_T030-999") }),
-          sofRow({ SampleType: text("Fdup"), SampleID: text(1007001), SoilColour: text("GRY"), Z_m: text("high") }),
+          sofRow({
+            SampleType: text("Fdup"),
+            SampleID: text(1007001),
+            SoilColour: text("GRY"),
+            Z_m: text("high"),
+          }),
         ],
       }),
     );
-    const raised = new Set([...result.fileIssues, ...result.rows.flatMap((r) => r.issues)].map((i) => i.rule));
+    const raised = new Set(
+      [...result.fileIssues, ...result.rows.flatMap((r) => r.issues)].map((i) => i.rule),
+    );
     expect(Object.values(RULES).filter((rule) => !raised.has(rule))).toEqual([]);
   });
 
   describe("accuracy", () => {
-    const second = { Num: text(2), Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747), SampleID: text(1006984) };
+    const second = {
+      Num: text(2),
+      Point: text(533),
+      SiteID: text("INFL_T030-533"),
+      "Field Sequence": text(841),
+      GPS_Point: text(747),
+      SampleID: text(1006984),
+    };
 
     it("counts only cells that are filled in or required, so blank optional cells do not raise the score", () => {
       const std = sofRow({ SampleType: text("STD"), SampleID: text(1006985) }).map((cell, i) =>
-        ["Programme", "Campaign", "Priority", "Permit Num", "SampleID", "SampleType", "SampleDate", "Datum_Zone", "Geologist", "SiteDescription"].includes(EXPECTED_COLUMNS[i] ?? "") ? cell : text(null),
+        [
+          "Programme",
+          "Campaign",
+          "Priority",
+          "Permit Num",
+          "SampleID",
+          "SampleType",
+          "SampleDate",
+          "Datum_Zone",
+          "Geologist",
+          "SiteDescription",
+        ].includes(EXPECTED_COLUMNS[i] ?? "")
+          ? cell
+          : text(null),
       );
       const { result } = run(file({ rows: [std] }));
       expect(result.errorCount).toBe(0);
@@ -269,7 +374,9 @@ describe("field data validation", () => {
       s.accuracy.setupWeightPct = 50;
       s.accuracy.warningWeightPct = 0;
       expect(run(file({ sheet: "Feuil1" }), s).result.accuracy).toBe(87.5);
-      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), s).result.accuracy).toBe(100);
+      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), s).result.accuracy).toBe(
+        100,
+      );
     });
 
     it("pools the totals and groups them by geologist instead of averaging percentages", () => {
@@ -280,7 +387,9 @@ describe("field data validation", () => {
         rows: [sofRow({ Geologist: text("DE"), SampleID: text(1006990), Lithology: text("ZZZ") })],
       });
       const results = validateFiles([mv, de], DEFAULT_SETTINGS, DAY);
-      expect(byGeologist(results, DEFAULT_SETTINGS).map((g) => [g.geologist, g.rows, g.dataScore])).toEqual([
+      expect(
+        byGeologist(results, DEFAULT_SETTINGS).map((g) => [g.geologist, g.rows, g.dataScore]),
+      ).toEqual([
         ["DE", 1, 96.97],
         ["MV", 2, 98.48],
       ]);
@@ -295,7 +404,8 @@ describe("field data validation", () => {
       change(s);
       return s;
     };
-    const at = (dx: number) => file({ rows: [sofRow({ X_mE: text(365080 + dx), Y_mN: text(2530908) })] });
+    const at = (dx: number) =>
+      file({ rows: [sofRow({ X_mE: text(365080 + dx), Y_mN: text(2530908) })] });
 
     it("uses the distance limit from the settings", () => {
       const s = custom((x) => {
@@ -323,7 +433,11 @@ describe("field data validation", () => {
         x.lists["Lithology"] = ["XYZ"];
         x.lists["Campaign"] = ["REC"];
       });
-      expect(run(file({}), s).errors(RULES.codeList).map((i) => i.column)).toEqual(["Campaign", "Lithology"]);
+      expect(
+        run(file({}), s)
+          .errors(RULES.codeList)
+          .map((i) => i.column),
+      ).toEqual(["Campaign", "Lithology"]);
     });
 
     it("uses renamed headers and the required-field table from the settings", () => {
@@ -347,8 +461,12 @@ describe("field data validation", () => {
       const strict = custom((x) => {
         x.rules["range"] = "error";
       });
-      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), strict).errors(RULES.range)).toHaveLength(1);
-      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] })).errors(RULES.range)).toHaveLength(0);
+      expect(
+        run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), strict).errors(RULES.range),
+      ).toHaveLength(1);
+      expect(
+        run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] })).errors(RULES.range),
+      ).toHaveLength(0);
     });
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, validateFiles, dateToSerial } from "@/lib/validation/engine";
 import {
   effectiveRows,
+  fillDown,
   fillSeries,
   fromFileInput,
   newSheet,
@@ -167,6 +168,43 @@ describe("data entry sheet", () => {
     expect(pasted).toEqual([
       { Num: "1", SampleID: "100" },
       { Num: "2", SampleID: "101" },
+    ]);
+  });
+
+  it("fills down: numbering columns count up and the SiteID follows the point", () => {
+    const rows: EntryRow[] = [
+      { SampleID: "1006983", Traverse_Num: "INFL_T030", Point: "532", SiteID: "INFL_T030-532" },
+      { Traverse_Num: "INFL_T030" },
+      { Traverse_Num: "INFL_T030" },
+    ];
+    const ids = fillDown(rows, "SampleID", 0, 2, "series");
+    expect(ids.map((r) => r["SampleID"])).toEqual(["1006983", "1006984", "1006985"]);
+    const points = fillDown(rows, "Point", 0, 2, "series");
+    expect(points.map((r) => r["Point"])).toEqual(["532", "533", "534"]);
+    expect(points.map((r) => r["SiteID"])).toEqual([
+      "INFL_T030-532",
+      "INFL_T030-533",
+      "INFL_T030-534",
+    ]);
+  });
+
+  it("fills down: keeps the step of the two cells above and adds rows when the sheet is shorter", () => {
+    const filled = fillDown([{ Point: "532" }, { Point: "534" }], "Point", 1, 4, "series");
+    expect(filled.map((r) => r["Point"])).toEqual(["532", "534", "536", "538", "540"]);
+  });
+
+  it("fills down: repeating a value replaces what was typed below", () => {
+    const filled = fillDown(
+      [{ Lithology: "REG" }, { Lithology: "GRA", Num: "2" }, {}],
+      "Lithology",
+      0,
+      2,
+      "copy",
+    );
+    expect(filled).toEqual([
+      { Lithology: "REG" },
+      { Lithology: "REG", Num: "2" },
+      { Lithology: "REG" },
     ]);
   });
 });

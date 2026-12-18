@@ -7,6 +7,7 @@ import {
   Plus,
   TriangleAlert,
   Upload,
+  WandSparkles,
   WifiOff,
   XCircle,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import { AppHeader } from "@/components/app-header";
 import { EntryForm } from "@/components/entry/entry-form";
 import { EntryGrid, type GridColumn } from "@/components/entry/entry-grid";
 import { EntryHeader } from "@/components/entry/entry-header";
+import { FillDialog } from "@/components/entry/fill-dialog";
 import type { RowState } from "@/components/entry/row-state";
 import { VoiceNote } from "@/components/entry/voice-note";
 import { VoiceSetup } from "@/components/entry/voice-setup";
@@ -35,6 +37,7 @@ import {
   blankRows,
   choicesFor,
   distinctValues,
+  fillDown,
   fillSeries,
   fromFileInput,
   newSheet,
@@ -49,6 +52,7 @@ import {
   withSiteId,
   type EntryRow,
   type EntrySheet,
+  type FillMode,
 } from "@/lib/entry/sheet";
 import { validateFiles, type CheckLine, type Settings } from "@/lib/validation/engine";
 import { downloadBlob, readWorkbook } from "@/lib/validation/excel";
@@ -156,6 +160,8 @@ function Sheet({ entry }: { entry: EntrySheet }) {
   const [selected, setSelected] = useState(0);
   const [dictating, setDictating] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<{ row: number; key: string } | null>(null);
+  const [fillOpen, setFillOpen] = useState(false);
   // on a phone the header folds away once it is filled in, so the sample is on the first screen
   const [headerOpen, setHeaderOpen] = useState<boolean | null>(null);
 
@@ -189,6 +195,9 @@ function Sheet({ entry }: { entry: EntrySheet }) {
         return key === "Traverse_Num" || key === "Point" ? withSiteId(r, next) : next;
       }),
     );
+
+  const fill = (key: string, from: number, to: number, mode: FillMode) =>
+    setRows((rows) => fillDown(rows, key, from, to, mode));
 
   function addNext() {
     let last = -1;
@@ -395,6 +404,9 @@ function Sheet({ entry }: { entry: EntrySheet }) {
           </div>
           {view === "table" && (
             <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => setFillOpen(true)}>
+                <WandSparkles /> Magic fill
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -420,11 +432,16 @@ function Sheet({ entry }: { entry: EntrySheet }) {
               onShare={share}
               onSeries={(key) => setRows((rows) => fillSeries(rows, key))}
               onDictate={setDictating}
+              active={active && active.row < entry.rows.length ? active : null}
+              onActive={(row, key) => setActive({ row, key })}
+              onFill={fill}
             />
             <p className="text-xs text-muted-foreground">
-              Enter and the arrow keys move between rows, Ctrl+D copies the cell above, and a block
-              copied from Excel can be pasted in. Coloured cells show what to fix; point at one to
-              read why.
+              Drag the small square on the corner of a cell down to fill the rows below: numbering
+              columns count up, the others repeat the value (hold Alt for the opposite), and a
+              double-click fills down to the last sample. Enter and the arrow keys move between
+              rows, Ctrl+D copies the cell above, and a block copied from Excel can be pasted in.
+              Coloured cells show what to fix; point at one to read why.
             </p>
           </>
         ) : (
@@ -446,6 +463,15 @@ function Sheet({ entry }: { entry: EntrySheet }) {
           />
         )}
       </main>
+
+      <FillDialog
+        open={fillOpen}
+        onOpenChange={setFillOpen}
+        columns={columns}
+        rows={entry.rows}
+        active={active}
+        onFill={fill}
+      />
 
       <Dialog open={dictating !== null} onOpenChange={(open) => !open && setDictating(null)}>
         <DialogContent>

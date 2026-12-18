@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { ArrowUpToLine, ListOrdered, Mic, Trash2 } from "lucide-react";
 
 import { EntryField } from "@/components/entry/entry-field";
@@ -8,10 +8,13 @@ import {
   NOTES_KEY,
   SERIES_KEYS,
   SHARED_CANDIDATES,
+  fillModeFor,
+  fillValues,
   pasteBlock,
   rowHasData,
   withSiteId,
   type EntryRow,
+  type FillMode,
   type Section,
 } from "@/lib/entry/sheet";
 
@@ -30,12 +33,29 @@ interface Props {
   onShare: (key: string) => void;
   onSeries: (key: string) => void;
   onDictate: (row: number) => void;
+  /** the cell last typed in or clicked: it carries the fill handle */
+  active: { row: number; key: string } | null;
+  onActive: (row: number, key: string) => void;
+  /** fill a column from one row down to another (both counted from 0) */
+  onFill: (key: string, from: number, to: number, mode: FillMode) => void;
+}
+interface Drag {
+  r: number;
+  c: number;
+  to: number;
+  x: number;
+  y: number;
+  /** Alt or Ctrl held: do the opposite of the column's usual fill */
+  other: boolean;
 }
 
 const cellClass =
   "h-9 w-full bg-transparent px-2 font-mono text-xs focus:bg-accent/60 focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-ring";
 
-/** Excel-style entry: Enter and arrows move, Ctrl+D copies the cell above, a pasted block fills across and down. */
+/**
+ * Excel-style entry: Enter and arrows move, Ctrl+D copies the cell above, a pasted block fills
+ * across and down, and the square on the corner of the current cell is dragged down to fill.
+ */
 export function EntryGrid({
   sections,
   columns,
@@ -45,8 +65,18 @@ export function EntryGrid({
   onShare,
   onSeries,
   onDictate,
+  active,
+  onActive,
+  onFill,
 }: Props) {
   const keys = useMemo(() => columns.map((c) => c.key), [columns]);
+  const box = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const activeCol = active ? keys.indexOf(active.key) : -1;
+  const modeOf = (key: string, other: boolean): FillMode => {
+    const usual = fillModeFor(key);
+    return other ? (usual === "series" ? "copy" : "series") : usual;
+  };
   const widths = useMemo(
     () =>
       columns.map((c) => {
@@ -84,6 +114,69 @@ export function EntryGrid({
       focus(r - 1, c);
     }
   }
+  function onFocus(e: React.FocusEvent<HTMLTableSectionElement>) {
+    const at = (e.target as HTMLElement).dataset["cell"];
+    if (!at) return;
+    const [r = 0, c = 0] = at.split(":").map(Number);
+    const key = keys[c];
+    if (key !== undefined && (active?.row !== r || active.key !== key)) onActive(r, key);
+  }
+  const onHandle = (target: EventTarget): boolean =>
+    (target as HTMLElement).closest("[data-fill-handle]") !== null;
+  function onPointerDown(e: React.PointerEvent<HTMLTableSectionElement>) {
+    if (!active || activeCol < 0 || !onHandle(e.target)) return;
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag({
+      r: active.row,
+      c: activeCol,
+      to: active.row,
+      x: e.clientX,
+      y: e.clientY,
+      other: e.altKey || e.ctrlKey || e.metaKey,
+    });
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLTableSectionElement>) {
+    if (!drag) return;
+    const rect = box.current?.getBoundingClientRect();
+    let to = drag.to;
+    if (rect && box.current) {
+      // near the bottom edge the table scrolls, so a long fill needs no second drag
+      if (e.clientY > rect.bottom - 28) box.current.scrollTop += 24;
+      const under = document
+        .elementFromPoint(
+          Math.min(Math.max(e.clientX, rect.left + 60), rect.right - 12),
+          Math.min(e.clientY, rect.bottom - 6),
+        )
+        ?.closest<HTMLElement>("tr[data-row]");
+      if (under) to = Math.max(drag.r, Number(under.dataset["row"]));
+    }
+    setDrag({
+      ...drag,
+      to,
+      x: e.clientX,
+      y: e.clientY,
+      other: e.altKey || e.ctrlKey || e.metaKey,
+    });
+  }
+  function onPointerUp() {
+    if (!drag) return;
+    const key = keys[drag.c];
+    setDrag(null);
+    if (key !== undefined && drag.to > drag.r)
+      onFill(key, drag.r, drag.to, modeOf(key, drag.other));
+  }
+  function onDoubleClick(e: React.MouseEvent<HTMLTableSectionElement>) {
+    if (!active || !onHandle(e.target)) return;
+    const last = rows.map(rowHasData).lastIndexOf(true);
+    if (last > active.row) onFill(active.key, active.row, last, fillModeFor(active.key));
+  }
+  const dragKey = drag ? keys[drag.c] : undefined;
+  const preview =
+    drag && dragKey !== undefined && drag.to > drag.r
+      ? fillValues(rows, dragKey, drag.r, drag.to - drag.r, modeOf(dragKey, drag.other))
+      : null;
+
   function onPaste(e: React.ClipboardEvent<HTMLTableSectionElement>) {
     const at = (e.target as HTMLElement).dataset["cell"];
     const text = e.clipboardData.getData("text");
@@ -94,7 +187,13 @@ export function EntryGrid({
   }
 
   return (
-    <div className="max-h-[70vh] overflow-auto rounded-md border border-border bg-card">
+    <div
+      ref={box}
+      className={cn(
+        "max-h-[70vh] overflow-auto rounded-md border border-border bg-card",
+        drag && "cursor-crosshair select-none",
+      )}
+    >
       <table className="w-max min-w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-20">
           <tr>
@@ -158,7 +257,16 @@ export function EntryGrid({
             ))}
           </tr>
         </thead>
-        <tbody onKeyDown={onKeyDown} onPaste={onPaste}>
+        <tbody
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onFocus={onFocus}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => setDrag(null)}
+          onDoubleClick={onDoubleClick}
+        >
           {rows.map((row, r) => (
             <GridRow
               key={r}
@@ -169,10 +277,21 @@ export function EntryGrid({
               sig={states.get(r)?.sig ?? ""}
               setRows={setRows}
               onDictate={onDictate}
+              activeCol={active?.row === r ? activeCol : -1}
+              fillCol={drag && r > drag.r && r <= drag.to ? drag.c : -1}
             />
           ))}
         </tbody>
       </table>
+      {drag && preview && (
+        <div
+          role="status"
+          style={{ left: drag.x + 14, top: drag.y + 14 }}
+          className="pointer-events-none fixed z-50 rounded-md bg-foreground px-2 py-1 font-mono text-xs text-background shadow-md"
+        >
+          {preview.length} {preview.length === 1 ? "row" : "rows"} → {preview.at(-1) || "blank"}
+        </div>
+      )}
     </div>
   );
 }
@@ -185,9 +304,13 @@ interface RowProps {
   sig: string;
   setRows: Props["setRows"];
   onDictate: (row: number) => void;
+  /** column of the current cell when it is in this row, else -1 */
+  activeCol: number;
+  /** column being filled when this row is inside the drag, else -1 */
+  fillCol: number;
 }
 const GridRow = memo(
-  function GridRow({ r, row, columns, state, setRows, onDictate }: RowProps) {
+  function GridRow({ r, row, columns, state, setRows, onDictate, activeCol, fillCol }: RowProps) {
     const filled = rowHasData(row);
     const change = (key: string, value: string) =>
       setRows((cur) =>
@@ -198,7 +321,7 @@ const GridRow = memo(
         }),
       );
     return (
-      <tr data-testid="entry-row" className={cn(filled && "bg-background/60")}>
+      <tr data-testid="entry-row" data-row={r} className={cn(filled && "bg-background/60")}>
         <td className="sticky left-0 z-10 border-b border-border bg-secondary text-center font-mono text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             {r + 1}
@@ -234,6 +357,9 @@ const GridRow = memo(
                 "border-b border-l border-border p-0",
                 level === "error" && "bg-destructive/15",
                 level === "warning" && "bg-warning/40",
+                ci === activeCol && "relative",
+                ci === fillCol &&
+                  "bg-primary/20 outline outline-1 -outline-offset-1 outline-primary",
               )}
             >
               <div
@@ -263,6 +389,15 @@ const GridRow = memo(
                   </button>
                 )}
               </div>
+              {ci === activeCol && (
+                <span
+                  data-fill-handle
+                  role="button"
+                  aria-label={`Fill down from row ${r + 1} ${c.label}`}
+                  title="Drag down to fill the rows below. Double-click to fill down to the last sample."
+                  className="absolute -right-1.5 -bottom-1.5 z-[5] size-3 cursor-crosshair touch-none rounded-[3px] border-2 border-card bg-primary pointer-coarse:size-5"
+                />
+              )}
             </td>
           );
         })}
@@ -281,5 +416,11 @@ const GridRow = memo(
       </tr>
     );
   },
-  (a, b) => a.row === b.row && a.sig === b.sig && a.columns === b.columns && a.r === b.r,
+  (a, b) =>
+    a.row === b.row &&
+    a.sig === b.sig &&
+    a.columns === b.columns &&
+    a.r === b.r &&
+    a.activeCol === b.activeCol &&
+    a.fillCol === b.fillCol,
 );

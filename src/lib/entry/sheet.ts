@@ -413,12 +413,71 @@ export function unshareColumn(sheet: EntrySheet, settings: Settings, key: string
 export const distinctValues = (sheet: EntrySheet, key: string): number =>
   new Set(sheet.rows.map((r) => (r[key] ?? "").trim()).filter((v) => v !== "")).size;
 
-/** Next value in a series: 1006983 -> 1006984, "T-099" -> "T-100". */
-export function nextInSeries(value: string): string {
-  const m = /^(.*?)(\d+)(\D*)$/.exec(value.trim());
+const SERIES_RE = /^(.*?)(\d+)(\D*)$/;
+/** A value moved along its series: ("T-099", 1) -> "T-100". "" when it holds no number or would go below zero. */
+function shiftSeries(value: string, by: number): string {
+  const m = SERIES_RE.exec(value.trim());
   if (!m) return "";
   const digits = m[2] ?? "";
-  return `${m[1] ?? ""}${String(Number(digits) + 1).padStart(digits.length, "0")}${m[3] ?? ""}`;
+  const n = Number(digits) + by;
+  if (n < 0) return "";
+  return `${m[1] ?? ""}${String(n).padStart(digits.length, "0")}${m[3] ?? ""}`;
+}
+/** Next value in a series: 1006983 -> 1006984, "T-099" -> "T-100". */
+export const nextInSeries = (value: string): string => shiftSeries(value, 1);
+
+export type FillMode = "series" | "copy";
+/** What dragging a cell down does by default: numbering columns count up, the others repeat the value. */
+export const fillModeFor = (key: string): FillMode =>
+  SERIES_KEYS.includes(key) || key === "SiteID" ? "series" : "copy";
+const MAX_STEP = 100;
+/**
+ * How much a series grows per row: the difference from the cell above when both follow the same
+ * pattern (532, 534 -> 2), else 1. A large jump (a new ticket book) is not taken as a step.
+ */
+export function seriesStep(rows: EntryRow[], key: string, from: number): number {
+  const above = SERIES_RE.exec((rows[from - 1]?.[key] ?? "").trim());
+  const own = SERIES_RE.exec((rows[from]?.[key] ?? "").trim());
+  if (!above || !own || above[1] !== own[1] || above[3] !== own[3]) return 1;
+  const step = Number(own[2]) - Number(above[2]);
+  return step === 0 || Math.abs(step) > MAX_STEP ? 1 : step;
+}
+/** The values that filling `count` rows below row `from` would write, top to bottom. */
+export function fillValues(
+  rows: EntryRow[],
+  key: string,
+  from: number,
+  count: number,
+  mode: FillMode,
+): string[] {
+  const source = (rows[from]?.[key] ?? "").trim();
+  const step = mode === "series" ? seriesStep(rows, key, from) : 0;
+  return Array.from({ length: Math.max(0, count) }, (_, k) =>
+    mode === "series" ? shiftSeries(source, step * (k + 1)) || source : source,
+  );
+}
+/**
+ * Fill a column from row `from` down to row `to` (both counted from 0), replacing what is there
+ * and adding rows when the sheet is shorter. The SiteID follows a filled traverse or point.
+ */
+export function fillDown(
+  rows: EntryRow[],
+  key: string,
+  from: number,
+  to: number,
+  mode: FillMode,
+): EntryRow[] {
+  const values = fillValues(rows, key, from, to - from, mode);
+  const out = [...rows];
+  while (out.length <= to) out.push({});
+  values.forEach((value, k) => {
+    const before = out[from + 1 + k] ?? {};
+    const next = { ...before };
+    if (value === "") delete next[key];
+    else next[key] = value;
+    out[from + 1 + k] = key === "Traverse_Num" || key === "Point" ? withSiteId(before, next) : next;
+  });
+  return out;
 }
 /** Fill the blank cells of a column below a typed value, counting up; only rows that hold other data. */
 export function fillSeries(rows: EntryRow[], key: string): EntryRow[] {

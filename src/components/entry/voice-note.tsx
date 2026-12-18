@@ -5,17 +5,16 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useValidation } from "@/components/validation-store";
 import {
-  VOICE_DOWNLOAD_MB,
-  cleanTranscript,
   prepareVoice,
   startRecording,
   transcribe,
+  voiceModel,
   voiceWasPrepared,
   type Recording,
 } from "@/lib/entry/speech";
+import { cleanTranscript } from "@/lib/entry/voice-text";
 
 const MAX_SECONDS = 120;
-const NEEDS_DOWNLOAD = `Voice notes need a one-time download (about ${VOICE_DOWNLOAD_MB} MB). Connect to the internet once and press “Get voice notes ready”.`;
 
 /** Notes box with a microphone: speak, and the words are added to the text. Works without internet once prepared. */
 export function VoiceNote({
@@ -29,7 +28,9 @@ export function VoiceNote({
   onChange: (value: string) => void;
   rows?: number;
 }) {
-  const { voiceLanguage } = useValidation();
+  const { voiceLanguage, voiceQuality, voiceWords } = useValidation();
+  const model = voiceModel(voiceLanguage, voiceQuality);
+  const needsDownload = `Voice notes need a one-time download (about ${model.megabytes} MB). Connect to the internet once and press “Get voice notes ready”.`;
   const [phase, setPhase] = useState<"idle" | "recording" | "working">("idle");
   const [seconds, setSeconds] = useState(0);
   const recording = useRef<Recording | null>(null);
@@ -48,8 +49,8 @@ export function VoiceNote({
   }, [seconds, phase]);
 
   async function start() {
-    if (!navigator.onLine && !voiceWasPrepared()) {
-      toast.error(NEEDS_DOWNLOAD);
+    if (!navigator.onLine && !voiceWasPrepared(model)) {
+      toast.error(needsDownload);
       return;
     }
     try {
@@ -61,7 +62,7 @@ export function VoiceNote({
       return;
     }
     // start loading the voice model while the geologist is speaking
-    void prepareVoice().catch(() => undefined);
+    void prepareVoice(model).catch(() => undefined);
     setSeconds(0);
     setPhase("recording");
   }
@@ -72,14 +73,17 @@ export function VoiceNote({
     if (!rec) return;
     setPhase("working");
     try {
-      const text = cleanTranscript(await transcribe(await rec.stop(), voiceLanguage));
+      const text = cleanTranscript(
+        await transcribe(await rec.stop(), model, voiceLanguage, voiceWords),
+        voiceLanguage,
+      );
       if (text === "") toast.message("No words were heard. Hold the phone closer and try again.");
       else onChange(latest.current.trim() === "" ? text : `${latest.current.trim()} ${text}`);
     } catch {
       toast.error(
         navigator.onLine
           ? "The recording could not be turned into text. Try again."
-          : NEEDS_DOWNLOAD,
+          : needsDownload,
       );
     } finally {
       setPhase("idle");

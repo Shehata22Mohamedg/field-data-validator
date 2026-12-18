@@ -2,7 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 import { DEFAULT_SETTINGS, type FileInput, type Settings } from "@/lib/validation/engine";
 import { newSheet, type EntrySheet } from "@/lib/entry/sheet";
-import { VOICE_LANGUAGES, type VoiceLanguage } from "@/lib/entry/speech";
+import {
+  VOICE_LANGUAGES,
+  VOICE_QUALITIES,
+  type VoiceLanguage,
+  type VoiceQuality,
+} from "@/lib/entry/speech";
 
 const DRAFT_KEY = "field-entry.draft.v1";
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -14,7 +19,12 @@ const strings = (v: unknown): Record<string, string> =>
       )
     : {};
 /** The unfinished entry sheet kept on this device, or null when there is none or it cannot be read. */
-function readDraft(): { entry: EntrySheet; language: VoiceLanguage | null } | null {
+function readDraft(): {
+  entry: EntrySheet;
+  language: VoiceLanguage | null;
+  quality: VoiceQuality | null;
+  words: string;
+} | null {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
     if (!isRecord(raw) || !isRecord(raw["entry"])) return null;
@@ -23,6 +33,8 @@ function readDraft(): { entry: EntrySheet; language: VoiceLanguage | null } | nu
     const language = VOICE_LANGUAGES.find((l) => l.code === raw["language"])?.code ?? null;
     return {
       language,
+      quality: VOICE_QUALITIES.find((q) => q.code === raw["quality"])?.code ?? null,
+      words: typeof raw["words"] === "string" ? raw["words"] : "",
       entry: {
         header: strings(e["header"]),
         shared: e["shared"].filter((k): k is string => typeof k === "string"),
@@ -49,6 +61,11 @@ interface Store {
   setEntry: (next: EntrySheet | ((prev: EntrySheet) => EntrySheet)) => void;
   voiceLanguage: VoiceLanguage;
   setVoiceLanguage: (next: VoiceLanguage) => void;
+  voiceQuality: VoiceQuality;
+  setVoiceQuality: (next: VoiceQuality) => void;
+  /** the user's own names and terms the voice notes should listen for */
+  voiceWords: string;
+  setVoiceWords: (next: string) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -59,24 +76,36 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<FileInput[]>([]);
   const [entry, setEntryState] = useState<EntrySheet | null>(null);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("english");
+  const [voiceQuality, setVoiceQuality] = useState<VoiceQuality>("accurate");
+  const [voiceWords, setVoiceWords] = useState("");
 
   // The unfinished entry sheet stays on this device only (the user chose this); nothing goes online.
   useEffect(() => {
     const draft = readDraft();
     setEntryState(draft?.entry ?? newSheet(DEFAULT_SETTINGS));
     if (draft?.language) setVoiceLanguage(draft.language);
+    if (draft?.quality) setVoiceQuality(draft.quality);
+    if (draft?.words) setVoiceWords(draft.words);
   }, []);
   useEffect(() => {
     if (!entry) return;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ entry, language: voiceLanguage }));
+        localStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({
+            entry,
+            language: voiceLanguage,
+            quality: voiceQuality,
+            words: voiceWords,
+          }),
+        );
       } catch {
         /* storage full or unavailable: the sheet still lives in this tab */
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [entry, voiceLanguage]);
+  }, [entry, voiceLanguage, voiceQuality, voiceWords]);
   const value = useMemo<Store>(
     () => ({
       settings,
@@ -94,8 +123,12 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
         setEntryState((prev) => (typeof next === "function" ? (prev ? next(prev) : prev) : next)),
       voiceLanguage,
       setVoiceLanguage,
+      voiceQuality,
+      setVoiceQuality,
+      voiceWords,
+      setVoiceWords,
     }),
-    [settings, files, entry, voiceLanguage],
+    [settings, files, entry, voiceLanguage, voiceQuality, voiceWords],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
