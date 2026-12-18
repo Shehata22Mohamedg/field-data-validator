@@ -5,8 +5,9 @@ What it does
 1. Combines every daily "Field Data Capture Sheet" workbook found under ROOT_FOLDER
    into Combined_Daily_Field_Data.xlsx (unchanged behaviour).
 2. Validates every one of those workbooks and writes Field_Data_Validation_Report.xlsx with
-   - "Summary"    : one row per sheet (file name, permit, geologist, date, line, accuracy and a
-                    bullet-point overview of the checks) plus a total row,
+   - "Summary"    : one row per sheet (file name, permit, geologist, date, line, file setup, data and
+                    accuracy scores and a bullet-point overview of the checks) plus the totals,
+   - "By geologist": the same scores pooled per geologist, for comparing performance,
    - "Row by row" : every data row with its status and the issues found,
    - "Issues"     : one line per issue (file, sheet, Excel row, column, check, message, value).
 
@@ -105,7 +106,8 @@ DEFAULT_SETTINGS = json.loads(r"""
   {"key": "SlopeSteep", "label": "SlopeSteep"},
   {"key": "SiteDescription", "label": "SiteDescription"}
  ],
- "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 20, "depthMax": 60, "weightMin": 8, "weightMax": 50, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5},
+ "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 20, "depthMax": 60, "weightMin": 8, "weightMax": 50, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5, "zMin": 0, "zMax": 3000},
+ "accuracy": {"setupWeightPct": 20, "warningWeightPct": 25, "goodFrom": 95, "fairFrom": 85},
  "qaqc": {"cycle": 100, "blankPositions": [1], "stdPositions": [35, 85], "fdupEvery": 40},
  "lists": {
   "Programme": ["Soil Sampling"],
@@ -125,6 +127,7 @@ DEFAULT_SETTINGS = json.loads(r"""
   "SlopeSteep": ["FLT", "MOD", "STP"]
  },
  "requirements": {
+  "Num": "RCOORR",
   "Programme": "RRRRRR",
   "Campaign": "RRRRRR",
   "Priority": "RRRRRR",
@@ -180,6 +183,8 @@ R_GAPS = "SampleID gaps"
 R_SPACES = "Spaces / typing"
 R_SPACING = "Planned point spacing"
 HEADLINE_RULES = [R_FILE_NAME, R_SHEET_NAME, R_FILE_VS_DATA, R_HEADERS, R_DISTANCE]
+# the checks on the file itself; they make the "file setup" part of the accuracy
+SETUP_RULES = [R_FILE_NAME, R_SHEET_NAME, R_HEADERS, R_FILE_VS_DATA]
 ALL_RULES = HEADLINE_RULES + [
     R_REQUIRED, R_MUST_BE_BLANK, R_FORMAT, R_CODE_LIST, R_CONSISTENCY, R_DUPLICATES, R_ORDER,
     R_FDUP, R_QAQC, R_RANGE, R_GAPS, R_SPACES, R_SPACING,
@@ -195,7 +200,7 @@ RULE_IDS = {
 # Requirement letters, per sample type in this order:
 # R = required, B = must be blank, O = optional, C = copy of parent (field duplicate)
 TYPES = ["SOF", "Fdup", "STD", "Blank", "Cancelled", "ABD"]
-FDUP_SKIP = {"Num", "SampleID", "SampleType", "SampleWeight_kg", "SiteDescription"}
+FDUP_SKIP = {"SampleID", "SampleType", "SampleWeight_kg", "SiteDescription"}
 ALIASES = {"Campaign": ["CAMPAIN"], "PL-X_mE": ["PLANNEDXME"], "PL-Y_mN": ["PLANNEDYMN"]}
 
 EXCEL_EPOCH = date(1899, 12, 30)
@@ -335,6 +340,11 @@ def load_settings(path):
     for section in ("fileName", "limits", "qaqc", "lists", "requirements", "rules"):
         if isinstance(raw.get(section), dict):
             s[section].update(raw[section])
+    if isinstance(raw.get("accuracy"), dict):
+        for key in s["accuracy"]:
+            v = raw["accuracy"].get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                s["accuracy"][key] = min(100, max(0, v))
     if isinstance(raw.get("sheetName"), str) and raw["sheetName"].strip():
         s["sheetName"] = raw["sheetName"]
     if isinstance(raw.get("headerRow"), (int, float)):
@@ -515,7 +525,9 @@ def empty_result(file_name, sheet_name):
     return {
         "file": file_name, "sheet": sheet_name, "permit": "", "geologist": "", "date": "",
         "line": "", "row_count": 0, "rows_with_errors": 0, "errors": 0, "warnings": 0,
-        "cells_checked": 0, "cells_with_errors": 0, "accuracy": None,
+        "cells_checked": 0, "cells_with_errors": 0, "cells_with_warnings": 0,
+        "setup_checks": 0, "setup_lost": 0, "header_units": 1,
+        "setup_score": None, "data_score": None, "accuracy": None,
         "checks": [], "file_issues": [], "rows": [],
     }
 
@@ -535,7 +547,17 @@ class Row:
             "row": excel_row, "num": self.text("Num"), "site": self.text("SiteID"),
             "sample": self.text("SampleID"), "type": type_text,
             "errors": 0, "warnings": 0, "issues": [],
+            # header text of the cells that count for the accuracy: filled in, or required for the sample type
+            "checked": [c["label"] for c in S["columns"] if self._counts(c["key"])],
         }
+
+    def _counts(self, col):
+        if col not in self.col_index:
+            return False
+        if col == "SampleType" or not is_blank(self.get(col)):
+            return True
+        rule = S["requirements"].get(col)
+        return bool(rule) and self.type is not None and rule[TYPES.index(self.type)] in ("R", "C")
 
     def get(self, col):
         i = self.col_index.get(col)
@@ -598,7 +620,8 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
     if header_idx + 1 != S["headerRow"]:
         file_issue("error", R_HEADERS,
                    f"Column names are in row {header_idx + 1}; they must be in row {S['headerRow']}")
-    actual = ["" if c[0] is None else str(display(c)).strip() for c in rows_in[header_idx]]
+    raw_names = ["" if c[0] is None else str(display(c)) for c in rows_in[header_idx]]
+    actual = [v.strip() for v in raw_names]
     while actual and actual[-1] == "":
         actual.pop()
 
@@ -617,6 +640,9 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
             file_issue("error", R_HEADERS,
                        f"Column {letter}: “{name}” is missing" if found == ""
                        else f"Column {letter}: found “{found}”, expected “{name}”", found)
+        elif raw_names[i] != found:
+            file_issue("error", R_HEADERS,
+                       f"Column {get_column_letter(i + 1)}: “{name}” has leading or trailing spaces", raw_names[i])
         if matches(col, found):
             positional += 1
     for i in range(len(columns), len(actual)):
@@ -678,6 +704,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
     last_seq, last_date, seen_point, seen_site, seen_sample, gps_site = {}, {}, {}, {}, {}, {}
     last_gps = None
     last_sample_id = None
+    last_num = None
 
     for i, row in enumerate(rows):
         rtype = row.type
@@ -739,6 +766,15 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
                 return None
             return n
 
+        # Num: the running number of the station (a field duplicate repeats its parent's)
+        row_num = int_col("Num")
+        if row_num is not None and rtype != "Fdup":
+            if last_num is not None and row_num == last_num:
+                add("Num", "error", R_DUPLICATES, f"Num {row_num} is repeated")
+            elif last_num is not None and row_num != last_num + 1:
+                add("Num", "warning", R_ORDER, f"Num {row_num} does not follow the previous one ({last_num})")
+            last_num = row_num
+
         traverse = row.text("Traverse_Num")
         campaign = row.text("Campaign")
         gps = int_col("GPS_Point")
@@ -752,7 +788,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         ply = dec_col("PL-Y_mN")
         x = dec_col("X_mE")
         y = dec_col("Y_mN")
-        dec_col("Z_m")
+        z = dec_col("Z_m")
 
         priority = row.text("Priority")
         if priority != "" and not S["lists"].get("Priority") and not re.fullmatch(r"Priority ?[0-9]+", priority):
@@ -910,6 +946,9 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
             elif L["thickStep"] > 0 and thick % L["thickStep"] != 0:
                 add("RegoThick_cm", "warning", R_RANGE, f"RegoThick_cm {thick} is not a {L['thickStep']} cm step")
 
+        if z is not None and (z < L["zMin"] or z > L["zMax"]):
+            add("Z_m", "warning", R_RANGE, f"Z_m {fmt_num(z)} is outside the {L['zMin']}–{L['zMax']} m range")
+
         # coordinates
         def coord(col, n, want):
             if n is not None and digits(n) != want:
@@ -1023,7 +1062,66 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         result["geologist"] = most_common([r.text("Geologist") for r in rows])
     if not result["date"] and parsed["date"] is not None:
         result["date"] = format_serial(parsed["date"])
+    # how many things the column header check looks at: each column name, plus the row they are in
+    result["header_units"] = len(columns) + 1
     return result, sample_ids
+
+
+def to_pct(share):
+    return math.floor(share * 10000 + 0.5) / 100
+
+
+def scores(setup_checks, setup_lost, cells_checked, cells_with_errors, cells_with_warnings):
+    """The three scores (0-100) from the counts; used for one sheet and for any group of sheets."""
+    warning = S["accuracy"]["warningWeightPct"] / 100
+    weight = S["accuracy"]["setupWeightPct"] / 100
+    setup = None if setup_checks == 0 else 1 - setup_lost / setup_checks
+    data = None if cells_checked == 0 else 1 - (cells_with_errors + warning * cells_with_warnings) / cells_checked
+    if setup is None:
+        both = data
+    elif data is None:
+        both = setup
+    else:
+        both = weight * setup + (1 - weight) * data
+    return {
+        "setup_score": None if setup is None else to_pct(setup),
+        "data_score": None if data is None else to_pct(data),
+        "accuracy": None if both is None else to_pct(both),
+    }
+
+
+def totals(results):
+    """Totals of any group of sheets. The scores are pooled (every check and every cell counts once)."""
+    def total(key):
+        return sum(r[key] for r in results)
+
+    out = {
+        "files": len({r["file"] for r in results}), "sheets": len(results), "rows": total("row_count"),
+        "rows_with_errors": total("rows_with_errors"), "errors": total("errors"), "warnings": total("warnings"),
+    }
+    out.update(scores(total("setup_checks"), total("setup_lost"), total("cells_checked"),
+                      total("cells_with_errors"), total("cells_with_warnings")))
+    return out
+
+
+def by_geologist(results):
+    """One line per geologist, for comparing performance."""
+    groups = {}
+    for r in results:
+        groups.setdefault(r["geologist"] or "—", []).append(r)
+    return [dict(totals(groups[name]), geologist=name) for name in sorted(groups)]
+
+
+def rating(accuracy):
+    a = S["accuracy"]
+    return "good" if accuracy >= a["goodFrom"] else "fair" if accuracy >= a["fairFrom"] else "poor"
+
+
+def accuracy_note():
+    a = S["accuracy"]
+    return (f"Accuracy = {num_text(a['setupWeightPct'])}% file setup (file name, sheet name, column names, file name vs data) + "
+            f"{num_text(100 - a['setupWeightPct'])}% data (cells filled in or required that have no error). "
+            f"A warning costs {num_text(a['warningWeightPct'])}% of an error.")
 
 
 def plural(n, word):
@@ -1031,7 +1129,7 @@ def plural(n, word):
 
 
 def finalize(result):
-    error_cells = set()
+    cells_checked = error_cells = warning_cells = 0
     errors = warnings = rows_with_errors = 0
     groups = {}
 
@@ -1054,24 +1152,48 @@ def finalize(result):
         warnings += row["warnings"]
         if row["errors"] > 0:
             rows_with_errors += 1
+        # the worst issue of each cell decides what the cell costs
+        cells = {}
         for issue in row["issues"]:
             g = group(issue["rule"])
             if issue["severity"] == "error":
                 g["errors"] += 1
-                error_cells.add((row["row"], issue["column"] or ""))
             else:
                 g["warnings"] += 1
             g["rows"].add(row["row"])
             if issue["column"]:
                 g["columns"][issue["column"]] = g["columns"].get(issue["column"], 0) + 1
+            key = issue["column"] or ""
+            if issue["severity"] == "error" or key not in cells:
+                cells[key] = issue["severity"]
+        cells_checked += len(set(row["checked"]) | set(cells))
+        error_cells += sum(1 for v in cells.values() if v == "error")
+        warning_cells += sum(1 for v in cells.values() if v != "error")
+    # file setup: one point per check that is switched on; column names lose a share of their point per wrong name
+    warning_cost = S["accuracy"]["warningWeightPct"] / 100
+    setup_checks = 0
+    setup_lost = 0
+    for rule in SETUP_RULES:
+        if apply_mode(rule, "error") is None:
+            continue
+        setup_checks += 1
+        g = groups.get(rule)
+        if not g:
+            continue
+        if rule == R_HEADERS:
+            setup_lost += min(1, (g["errors"] + warning_cost * g["warnings"]) / result["header_units"])
+        else:
+            setup_lost += 1 if g["errors"] > 0 else warning_cost
     result["row_count"] = len(result["rows"])
     result["errors"] = errors
     result["warnings"] = warnings
     result["rows_with_errors"] = rows_with_errors
-    result["cells_checked"] = len(result["rows"]) * len(S["columns"])
-    result["cells_with_errors"] = len(error_cells)
-    result["accuracy"] = (None if result["cells_checked"] == 0
-                          else round((1 - len(error_cells) / result["cells_checked"]) * 100, 2))
+    result["cells_checked"] = cells_checked
+    result["cells_with_errors"] = error_cells
+    result["cells_with_warnings"] = warning_cells
+    result["setup_checks"] = setup_checks
+    result["setup_lost"] = setup_lost
+    result.update(scores(setup_checks, setup_lost, cells_checked, error_cells, warning_cells))
 
     def describe(rule):
         g = groups.get(rule)
@@ -1157,7 +1279,7 @@ def validate_workbooks(workbooks, today=None, settings=None):
                 None, None, "error", R_SHEET_NAME,
                 f"No sheet holding data; the data sheet must be named “{S['sheetName']}”",
                 ", ".join(name for name, _ in sheets)))
-            drafts.append((result, {}))
+            drafts.append((result, {}))  # header_units stays 1: the whole column check is lost
     # SampleID must be unique across the whole batch
     seen = {}
     for result, sample_ids in drafts:
@@ -1191,7 +1313,19 @@ def _solid(color):
 
 
 def _accuracy_tone(accuracy):
-    return TONES["ok"] if accuracy >= 99 else TONES["warning"] if accuracy >= 95 else TONES["error"]
+    return TONES[{"good": "ok", "fair": "warning", "poor": "error"}[rating(accuracy)]]
+
+
+def _score(ws, row, column, value, bold=False):
+    """A score cell: a percentage, coloured by its rating."""
+    cell = ws.cell(row, column, "n/a" if value is None else value / 100)
+    cell.number_format = "0.00%"
+    if value is not None:
+        tone = _accuracy_tone(value)
+        if bold:
+            _pill(cell, tone)
+        else:
+            cell.font = Font(color=tone[1])
 
 
 def _line_count(text, width):
@@ -1254,21 +1388,16 @@ def _checks_cell(checks):
 
 def write_validation_report(results, report_file):
     wb = Workbook()
-    files = len({r["file"] for r in results})
-    rows_total = sum(r["row_count"] for r in results)
-    rows_bad = sum(r["rows_with_errors"] for r in results)
-    errors = sum(r["errors"] for r in results)
-    warnings = sum(r["warnings"] for r in results)
-    cells = sum(r["cells_checked"] for r in results)
-    bad = sum(r["cells_with_errors"] for r in results)
-    accuracy = None if cells == 0 else round((1 - bad / cells) * 100, 2)
+    t = totals(results)
+    files, rows_total, rows_bad = t["files"], t["rows"], t["rows_with_errors"]
+    errors, warnings = t["errors"], t["warnings"]
     stamp = datetime.now().strftime("%d/%m/%Y %H:%M")
 
     # ---- Summary
     ws = wb.active
     ws.title = "Summary"
     ws.sheet_properties.tabColor = C_PRIMARY
-    widths = [48, 12, 10, 11, 12, 30, 15, 11, 9, 10, 12, 120]
+    widths = [48, 12, 10, 11, 12, 30, 13, 13, 13, 12, 12, 12, 12, 120]
     for i, width in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = width
     _banner(ws, "Field Data Validation Report",
@@ -1278,8 +1407,10 @@ def write_validation_report(results, report_file):
         ("Rows with errors", rows_bad, TONES["error"] if rows_bad else None),
         ("Errors", errors, TONES["error"] if errors else None),
         ("Warnings", warnings, TONES["warning"] if warnings else None),
-        ("Overall accuracy", "n/a" if accuracy is None else accuracy / 100,
-         None if accuracy is None else _accuracy_tone(accuracy)),
+    ] + [
+        (label, "n/a" if value is None else value / 100, None if value is None else _accuracy_tone(value))
+        for label, value in (("File setup", t["setup_score"]), ("Data", t["data_score"]),
+                             ("Overall accuracy", t["accuracy"]))
     ]
     for i, (label, value, tone) in enumerate(tiles, start=1):
         top = ws.cell(4, i, label.upper())
@@ -1287,36 +1418,65 @@ def write_validation_report(results, report_file):
         top.fill = _solid(tone[0] if tone else C_CREAM)
         top.alignment = Alignment(indent=1, vertical="bottom", wrap_text=True)
         cell = ws.cell(5, i, value)
-        if label == "Overall accuracy" and accuracy is not None:
+        if i > 6 and value != "n/a":
             cell.number_format = "0.00%"
-        cell.font = Font(size=16, bold=True, color=tone[1] if tone else C_TEXT)
+        cell.font = Font(size=16 if i < 7 else 14, bold=True, color=tone[1] if tone else C_TEXT)
         cell.fill = _solid(tone[0] if tone else C_CREAM)
         cell.alignment = Alignment(indent=1, horizontal="left", vertical="center")
     ws.row_dimensions[4].height = 24
     ws.row_dimensions[5].height = 30
+    note = ws.cell(6, 1, accuracy_note())
+    note.font = Font(size=9, italic=True, color=C_MUTED)
+    note.alignment = Alignment(indent=1, vertical="center")
+    ws.row_dimensions[6].height = 20
     _header(ws, 7, ["File name", "Sheet", "Permit", "Geologist", "Date", "Line", "Rows", "Rows with errors",
-                    "Errors", "Warnings", "Accuracy", "Validations"])
+                    "Errors", "Warnings", "File setup", "Data", "Accuracy", "Validations"])
     for n, r in enumerate(results):
         row = 8 + n
         values = [r["file"], r["sheet"], r["permit"], r["geologist"], r["date"], r["line"], r["row_count"],
-                  r["rows_with_errors"], r["errors"], r["warnings"],
-                  "n/a" if r["accuracy"] is None else r["accuracy"] / 100]
+                  r["rows_with_errors"], r["errors"], r["warnings"]]
         for c, value in enumerate(values, start=1):
             ws.cell(row, c, value)
-        ws.cell(row, 12).value = _checks_cell(r["checks"])
+        ws.cell(row, 14).value = _checks_cell(r["checks"])
         ws.cell(row, 1).font = Font(bold=True, color=C_TEXT)
-        ws.cell(row, 11).number_format = "0.00%"
-        if r["accuracy"] is not None:
-            _pill(ws.cell(row, 11), _accuracy_tone(r["accuracy"]))
         if r["errors"] > 0:
             ws.cell(row, 9).font = Font(bold=True, color=TONES["error"][1])
         if r["warnings"] > 0:
             ws.cell(row, 10).font = Font(bold=True, color=TONES["warning"][1])
-        _body(ws, row, len(widths), 12, False)
+        _body(ws, row, len(widths), 14, False)
+        _score(ws, row, 11, r["setup_score"])
+        _score(ws, row, 12, r["data_score"])
+        _score(ws, row, 13, r["accuracy"], bold=True)
         ws.cell(row, 1).alignment = Alignment(vertical="top", wrap_text=True, indent=1)
         ws.cell(row, 6).alignment = Alignment(vertical="top", wrap_text=True)
         ws.row_dimensions[row].height = max(34, 15 * _line_count("\n".join(t for _, t in r["checks"]), 125) + 6)
     ws.freeze_panes = "A8"
+
+    # ---- By geologist
+    geo_sheet = wb.create_sheet("By geologist")
+    geo_sheet.sheet_properties.tabColor = TONES["ok"][1]
+    g_widths = [18, 10, 10, 10, 16, 10, 12, 13, 13, 13]
+    for i, width in enumerate(g_widths, start=1):
+        geo_sheet.column_dimensions[get_column_letter(i)].width = width
+    geologists = by_geologist(results)
+    _banner(geo_sheet, "By geologist",
+            f"{len(geologists)} geologist(s)  ·  scores pooled over all their sheets", len(g_widths))
+    geo_note = geo_sheet.cell(5 + len(geologists), 1, accuracy_note())
+    geo_note.font = Font(size=9, italic=True, color=C_MUTED)
+    _header(geo_sheet, 3, ["Geologist", "Files", "Sheets", "Rows", "Rows with errors", "Errors", "Warnings",
+                           "File setup", "Data", "Accuracy"])
+    for n, g in enumerate(geologists):
+        row = 4 + n
+        values = [g["geologist"], g["files"], g["sheets"], g["rows"], g["rows_with_errors"], g["errors"], g["warnings"]]
+        for c, value in enumerate(values, start=1):
+            geo_sheet.cell(row, c, value)
+        geo_sheet.cell(row, 1).font = Font(bold=True, color=C_TEXT)
+        _body(geo_sheet, row, len(g_widths), 0, n % 2 == 1)
+        _score(geo_sheet, row, 8, g["setup_score"])
+        _score(geo_sheet, row, 9, g["data_score"])
+        _score(geo_sheet, row, 10, g["accuracy"], bold=True)
+        geo_sheet.row_dimensions[row].height = 20
+    geo_sheet.freeze_panes = "A4"
 
     # ---- Row by row and Issues
     row_sheet = wb.create_sheet("Row by row")
@@ -1416,11 +1576,18 @@ def run_validation(root_path, skip_paths, settings_path=None):
         return
     results = validate_workbooks(workbooks, settings=settings)
     for r in results:
-        accuracy = "n/a" if r["accuracy"] is None else f"{r['accuracy']}%"
+        def pct(v):
+            return "n/a" if v is None else f"{v:.2f}%"
+
         print(f"\n{r['file']}  [{r['sheet']}]  permit {r['permit']}  geo {r['geologist']}  "
-              f"rows {r['row_count']}  errors {r['errors']}  warnings {r['warnings']}  accuracy {accuracy}")
+              f"rows {r['row_count']}  errors {r['errors']}  warnings {r['warnings']}  "
+              f"file setup {pct(r['setup_score'])}  data {pct(r['data_score'])}  accuracy {pct(r['accuracy'])}")
         for status, text in r["checks"]:
             print(f"   {MARK[status]} {text}")
+    print("\n" + accuracy_note())
+    for g in by_geologist(results):
+        print(f"   {g['geologist']}: {g['sheets']} sheet(s), {g['rows']} rows, accuracy "
+              + ("n/a" if g["accuracy"] is None else f"{g['accuracy']:.2f}%"))
     write_validation_report(results, report_file)
     print(f"\nValidation report: {report_file}")
 

@@ -7,11 +7,15 @@ import { useValidation } from "@/components/validation-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  accuracyNote,
+  byGeologist,
   fileNameExample,
+  rating,
   totals,
   validateFiles,
   type CheckLine,
   type FileInput,
+  type Rating,
   type SheetResult,
 } from "@/lib/validation/engine";
 import { buildReport, downloadBlob, readWorkbook } from "@/lib/validation/excel";
@@ -52,14 +56,17 @@ function StatusIcon({ status }: { status: CheckLine["status"] }) {
   return <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Failed" />;
 }
 
-function Accuracy({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-muted-foreground">n/a</span>;
+const RATING_BAR: Record<Rating, string> = { good: "bg-success", fair: "bg-warning", poor: "bg-destructive" };
+const percent = (value: number | null): string => (value === null ? "n/a" : `${value.toFixed(2)}%`);
+
+function Accuracy({ value, grade }: { value: number | null; grade: Rating | null }) {
+  if (value === null || grade === null) return <span className="text-muted-foreground">n/a</span>;
   return (
     <div className="min-w-24">
       <div className="font-mono text-base font-medium">{value.toFixed(2)}%</div>
       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={cn("h-full", value >= 99 ? "bg-success" : value >= 95 ? "bg-warning" : "bg-destructive")}
+          className={cn("h-full", RATING_BAR[grade])}
           style={{ width: `${Math.max(2, value)}%` }}
         />
       </div>
@@ -95,7 +102,9 @@ function Index() {
   const [selected, setSelected] = useState(0);
 
   const results = useMemo(() => validateFiles(files, settings), [files, settings]);
-  const sum = useMemo(() => totals(results), [results]);
+  const sum = useMemo(() => totals(results, settings), [results, settings]);
+  const geologists = useMemo(() => byGeologist(results, settings), [results, settings]);
+  const grade = (value: number | null): Rating | null => (value === null ? null : rating(value, settings));
   const current: SheetResult | undefined = results[Math.min(selected, results.length - 1)];
 
   async function addFiles(list: FileList | null) {
@@ -117,7 +126,7 @@ function Index() {
   }
 
   async function download() {
-    const blob = await buildReport(results);
+    const blob = await buildReport(results, settings);
     downloadBlob(blob, "Field_Data_Validation_Report.xlsx");
   }
 
@@ -222,13 +231,58 @@ function Index() {
           </section>
         ) : (
           <>
-            <section aria-label="Totals" className="grid grid-cols-2 gap-y-4 rounded-md border border-border bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <section aria-label="Totals" className="grid grid-cols-2 gap-y-4 rounded-md border border-border bg-card p-4 sm:grid-cols-4 lg:grid-cols-8">
               <Stat label="Files" value={String(sum.files)} />
               <Stat label="Sheets" value={String(sum.sheets)} />
               <Stat label="Rows" value={String(sum.rows)} />
               <Stat label="Errors" value={String(sum.errors)} {...(sum.errors > 0 ? { tone: "bad" as const } : {})} />
               <Stat label="Warnings" value={String(sum.warnings)} {...(sum.warnings > 0 ? { tone: "warn" as const } : {})} />
-              <Stat label="Overall accuracy" value={sum.accuracy === null ? "n/a" : `${sum.accuracy.toFixed(2)}%`} />
+              <Stat label="File setup" value={percent(sum.setupScore)} />
+              <Stat label="Data" value={percent(sum.dataScore)} />
+              <Stat
+                label="Overall accuracy"
+                value={percent(sum.accuracy)}
+                {...(grade(sum.accuracy) === "poor" ? { tone: "bad" as const } : grade(sum.accuracy) === "fair" ? { tone: "warn" as const } : {})}
+              />
+            </section>
+            <p className="-mt-4 text-sm text-muted-foreground">{accuracyNote(settings)}</p>
+
+            <section>
+              <h2 className="text-lg font-semibold">Accuracy by geologist</h2>
+              <div className="mt-3 overflow-x-auto rounded-md border border-border bg-card">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead className="bg-secondary text-left text-xs uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Geologist</th>
+                      <th className="px-3 py-2 font-medium">Sheets</th>
+                      <th className="px-3 py-2 font-medium">Rows</th>
+                      <th className="px-3 py-2 font-medium">Rows with errors</th>
+                      <th className="px-3 py-2 font-medium">Errors</th>
+                      <th className="px-3 py-2 font-medium">Warnings</th>
+                      <th className="px-3 py-2 font-medium">File setup</th>
+                      <th className="px-3 py-2 font-medium">Data</th>
+                      <th className="px-3 py-2 font-medium">Accuracy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {geologists.map((g) => (
+                      <tr key={g.geologist} data-testid="geologist-row" className="border-t border-border">
+                        <td className="px-3 py-2 font-mono font-medium">{g.geologist}</td>
+                        <td className="px-3 py-2 font-mono">{g.sheets}</td>
+                        <td className="px-3 py-2 font-mono">{g.rows}</td>
+                        <td className="px-3 py-2 font-mono">{g.rowsWithErrors}</td>
+                        <td className="px-3 py-2 font-mono">{g.errors}</td>
+                        <td className="px-3 py-2 font-mono">{g.warnings}</td>
+                        <td className="px-3 py-2 font-mono">{percent(g.setupScore)}</td>
+                        <td className="px-3 py-2 font-mono">{percent(g.dataScore)}</td>
+                        <td className="px-3 py-2">
+                          <Accuracy value={g.accuracy} grade={grade(g.accuracy)} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
 
             <section>
@@ -282,8 +336,11 @@ function Index() {
                           <div className="text-xs text-muted-foreground">{r.rowsWithErrors} with errors</div>
                         </td>
                         <td className="px-3 py-3">
-                          <Accuracy value={r.accuracy} />
-                          <div className="mt-1 text-xs text-muted-foreground">
+                          <Accuracy value={r.accuracy} grade={grade(r.accuracy)} />
+                          <div className="mt-1 text-xs whitespace-nowrap text-muted-foreground">
+                            Setup {percent(r.setupScore)} · Data {percent(r.dataScore)}
+                          </div>
+                          <div className="mt-1 text-xs whitespace-nowrap text-muted-foreground">
                             {r.errorCount} errors · {r.warningCount} warnings
                           </div>
                         </td>

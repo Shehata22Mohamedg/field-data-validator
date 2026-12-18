@@ -4,7 +4,9 @@ import {
   EXPECTED_COLUMNS,
   RULES,
   normalizeSettings,
+  byGeologist,
   dateToSerial,
+  totals,
   validateFiles,
   type Cell,
   type ColumnName,
@@ -168,10 +170,123 @@ describe("field data validation", () => {
   });
 
   it("rejects a SampleID used twice and a field duplicate that differs from its parent", () => {
-    const dup = run(file({ rows: [sofRow(), sofRow({ Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747) })] }));
+    const dup = run(file({ rows: [sofRow(), sofRow({ Num: text(2), Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747) })] }));
     expect(dup.errors(RULES.duplicates).map((i) => i.column)).toEqual(["SampleID"]);
     const fdup = run(file({ rows: [sofRow({ SampleID: text(1006999) }), sofRow({ SampleType: text("Fdup"), SampleID: text(1007000), SoilColour: text("GRY") })] }));
     expect(fdup.errors(RULES.fdup).map((i) => i.column)).toEqual(["SoilColour"]);
+  });
+
+  it("requires Num, counting up one by one", () => {
+    const second = { Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747), SampleID: text(1006984) };
+    const rows = (num: number | null) => file({ rows: [sofRow(), sofRow({ ...second, Num: text(num) })] });
+    expect(run(rows(2)).result.errorCount + run(rows(2)).result.warningCount).toBe(0);
+    expect(run(rows(null)).errors(RULES.required).map((i) => i.column)).toEqual(["Num"]);
+    expect(run(rows(1)).errors(RULES.duplicates).map((i) => i.column)).toEqual(["Num"]);
+    expect(run(rows(5)).result.warningCount).toBe(1);
+  });
+
+  it("flags column names with spaces around them and elevations outside the range", () => {
+    const spaced = [...EXPECTED_COLUMNS] as string[];
+    spaced[1] = "Programme ";
+    expect(run(file({ header: spaced })).errors(RULES.headers)).toHaveLength(1);
+    expect(run(file({ rows: [sofRow({ Z_m: text(25450) })] })).result.warningCount).toBe(1);
+  });
+
+  it("can raise every check", () => {
+    const station = (k: number, overrides: Partial<Record<ColumnName, Cell>> = {}): Cell[] =>
+      sofRow({
+        Num: text(k + 1),
+        GPS_Point: text(746 + k),
+        "Field Sequence": text(840 + k),
+        Point: text(532 + k),
+        SiteID: text(`INFL_T030-${532 + k}`),
+        SampleID: text(1006983 + k),
+        "PL-X_mE": text(365080 + 50 * k + (k === 4 ? 70 : 0)),
+        X_mE: text(365084 + 50 * k + (k === 4 ? 70 : 0)),
+        ...overrides,
+      });
+    const header = [...EXPECTED_COLUMNS] as string[];
+    header[2] = "Campain";
+    const { result } = run(
+      file({
+        name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx",
+        sheet: "Feuil1",
+        header,
+        rows: [
+          station(0),
+          station(1, { "Permit Num": text(3446), X_mE: text(365300), Lithology: text(null), SampleDepth_cm: text(15), Alteration: text("ZZ"), SoilType: text("CS ") }),
+          station(2, { SampleType: text("STD"), SampleID: text(1006990) }),
+          station(3, { SampleID: text(1006983), "Field Sequence": text(800), Traverse_Num: text("INFL_T030") }),
+          station(4, { SiteID: text("INFL_T030-999") }),
+          sofRow({ SampleType: text("Fdup"), SampleID: text(1007001), SoilColour: text("GRY"), Z_m: text("high") }),
+        ],
+      }),
+    );
+    const raised = new Set([...result.fileIssues, ...result.rows.flatMap((r) => r.issues)].map((i) => i.rule));
+    expect(Object.values(RULES).filter((rule) => !raised.has(rule))).toEqual([]);
+  });
+
+  describe("accuracy", () => {
+    const second = { Num: text(2), Point: text(533), SiteID: text("INFL_T030-533"), "Field Sequence": text(841), GPS_Point: text(747), SampleID: text(1006984) };
+
+    it("counts only cells that are filled in or required, so blank optional cells do not raise the score", () => {
+      const std = sofRow({ SampleType: text("STD"), SampleID: text(1006985) }).map((cell, i) =>
+        ["Programme", "Campaign", "Priority", "Permit Num", "SampleID", "SampleType", "SampleDate", "Datum_Zone", "Geologist", "SiteDescription"].includes(EXPECTED_COLUMNS[i] ?? "") ? cell : text(null),
+      );
+      const { result } = run(file({ rows: [std] }));
+      expect(result.errorCount).toBe(0);
+      expect(result.cellsChecked).toBe(10);
+      // one wrong cell out of 33 filled cells
+      const wrong = run(file({ rows: [sofRow({ Lithology: text("ZZZ") })] })).result;
+      expect(wrong.cellsChecked).toBe(33);
+      expect(wrong.dataScore).toBe(96.97);
+      // a required cell left blank still counts, and counts as wrong
+      const missing = run(file({ rows: [sofRow({ Lithology: text(null) })] })).result;
+      expect(missing.cellsChecked).toBe(33);
+      expect(missing.dataScore).toBe(96.97);
+    });
+
+    it("lowers the score for file setup problems: 20% of the accuracy by default", () => {
+      const { result } = run(file({ sheet: "Feuil1" }));
+      expect(result.dataScore).toBe(100);
+      expect(result.setupScore).toBe(75);
+      expect(result.accuracy).toBe(95);
+      // one wrong column name out of 33 names + their row costs 1/34 of one of the four setup checks
+      const header = [...EXPECTED_COLUMNS] as string[];
+      header[2] = "Campain";
+      expect(run(file({ header })).result.setupScore).toBe(99.26);
+    });
+
+    it("counts a warning as a quarter of an error by default", () => {
+      const { result } = run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }));
+      expect(result.warningCount).toBe(1);
+      expect(result.dataScore).toBe(99.24);
+      expect(result.accuracy).toBe(99.39);
+    });
+
+    it("uses the weights from the settings", () => {
+      const s = normalizeSettings(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
+      s.accuracy.setupWeightPct = 50;
+      s.accuracy.warningWeightPct = 0;
+      expect(run(file({ sheet: "Feuil1" }), s).result.accuracy).toBe(87.5);
+      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), s).result.accuracy).toBe(100);
+    });
+
+    it("pools the totals and groups them by geologist instead of averaging percentages", () => {
+      // MV: 2 rows, 1 wrong cell of 66; DE: 1 row, 1 wrong cell of 33
+      const mv = file({ rows: [sofRow({ Lithology: text("ZZZ") }), sofRow(second)] });
+      const de = file({
+        name: "10122026_Field Data Capture Sheet_PR3419_DE.xlsx",
+        rows: [sofRow({ Geologist: text("DE"), SampleID: text(1006990), Lithology: text("ZZZ") })],
+      });
+      const results = validateFiles([mv, de], DEFAULT_SETTINGS, DAY);
+      expect(byGeologist(results, DEFAULT_SETTINGS).map((g) => [g.geologist, g.rows, g.dataScore])).toEqual([
+        ["DE", 1, 96.97],
+        ["MV", 2, 98.48],
+      ]);
+      // 2 wrong cells of 99, not the average of 96.97 and 98.48
+      expect(totals(results, DEFAULT_SETTINGS).dataScore).toBe(97.98);
+    });
   });
 
   describe("customized settings", () => {

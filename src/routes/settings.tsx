@@ -11,9 +11,11 @@ import {
   DEFAULT_SETTINGS,
   RULES,
   TYPES,
+  accuracyNote,
   columnLetter,
   fileNameExample,
   normalizeSettings,
+  type AccuracySettings,
   type Limits,
   type RuleMode,
 } from "@/lib/validation/engine";
@@ -58,6 +60,8 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; unit: string; group: str
   { key: "eastingDigits", label: "Easting (X) digits before the decimal", unit: "digits", group: "Coordinates" },
   { key: "northingDigits", label: "Northing (Y) digits before the decimal", unit: "digits", group: "Coordinates" },
   { key: "spacingTolerance", label: "Planned point spacing tolerance", unit: "m", group: "Coordinates" },
+  { key: "zMin", label: "Elevation (Z), minimum", unit: "m", group: "Coordinates" },
+  { key: "zMax", label: "Elevation (Z), maximum", unit: "m", group: "Coordinates" },
   { key: "depthMin", label: "Sample depth, minimum", unit: "cm", group: "Sample" },
   { key: "depthMax", label: "Sample depth, maximum", unit: "cm", group: "Sample" },
   { key: "weightMin", label: "Sample weight, minimum", unit: "kg", group: "Sample" },
@@ -67,6 +71,13 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; unit: string; group: str
   { key: "thickMin", label: "Regolith thickness, minimum", unit: "cm", group: "Regolith" },
   { key: "thickMax", label: "Regolith thickness, maximum", unit: "cm", group: "Regolith" },
   { key: "thickStep", label: "Regolith thickness step (0 = any)", unit: "cm", group: "Regolith" },
+];
+
+const ACCURACY_FIELDS: { key: keyof AccuracySettings; label: string; hint: string }[] = [
+  { key: "setupWeightPct", label: "Weight of the file setup, %", hint: "The rest is the data, row by row." },
+  { key: "warningWeightPct", label: "Cost of a warning, % of an error", hint: "0 means warnings do not lower the score." },
+  { key: "goodFrom", label: "Good (green) from, %", hint: "Accuracy at or above this is good." },
+  { key: "fairFrom", label: "Fair (amber) from, %", hint: "Below this the score is poor (red)." },
 ];
 
 const RULE_HELP: Record<keyof typeof RULES, string> = {
@@ -80,11 +91,11 @@ const RULE_HELP: Record<keyof typeof RULES, string> = {
   format: "Whole numbers, decimals, real dates, traverse and SampleID patterns, coordinate digits.",
   codeList: "Values are in the dropdown lists, with exact spelling and case.",
   consistency: "Same programme, datum, priority and permit; SiteID = Traverse_Num-Point; campaign = traverse prefix.",
-  duplicates: "SampleID, SiteID, Point, Field Sequence and GPS point are not reused.",
-  order: "Field Sequence, GPS point and date do not go backwards along a traverse.",
+  duplicates: "SampleID, SiteID, Point, Field Sequence, GPS point and Num are not reused.",
+  order: "Field Sequence, GPS point and date do not go backwards along a traverse; Num counts up one by one.",
   fdup: "A field duplicate carries the same data as its parent sample.",
   qaqc: "Blanks, standards and field duplicates sit at the expected SampleID positions.",
-  range: "Depth, weight and regolith thickness are inside the limits; dates are not in the future.",
+  range: "Depth, weight, regolith thickness and elevation are inside the limits; dates are not in the future.",
   gaps: "Jumps in the SampleID sequence are pointed out.",
   spaces: "No leading or trailing spaces in a cell.",
   spacing: "Planned points are evenly spaced along the traverse.",
@@ -304,6 +315,25 @@ function SettingsPage() {
                     </div>
                   ))}
                 </div>
+              </Card>
+
+              <Card title="Accuracy score" description={accuracyNote(settings)}>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                  {ACCURACY_FIELDS.map((f) => (
+                    <Field key={f.key} label={f.label} hint={f.hint}>
+                      <NumberInput
+                        label={f.label}
+                        value={settings.accuracy[f.key]}
+                        onChange={(n) => update((d) => void (d.accuracy[f.key] = Math.min(100, n)))}
+                      />
+                    </Field>
+                  ))}
+                </div>
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Only cells that were filled in, or that the sample type requires, are counted, so empty optional columns
+                  do not push the score up. Totals and the per-geologist scores pool every check and every cell; they are
+                  not an average of percentages.
+                </p>
               </Card>
 
               <Card
@@ -528,7 +558,7 @@ function SettingsPage() {
                   </thead>
                   <tbody>
                     {settings.columns
-                      .filter((c) => c.key !== "Num" && c.key !== "SampleType")
+                      .filter((c) => c.key !== "SampleType")
                       .map((col) => {
                         const value = settings.requirements[col.key] ?? "OOOOOO";
                         return (
@@ -573,7 +603,7 @@ function SettingsPage() {
           {tab === "checks" && (
             <Card
               title="Checks"
-              description="“Standard” keeps the usual behaviour. Only errors lower the accuracy; warnings do not. A check that is off is not run."
+              description={`“Standard” keeps the usual behaviour. An error costs a full point of the accuracy and a warning ${settings.accuracy.warningWeightPct}% of one. A check that is off is not run and does not count.`}
             >
               <ul className="divide-y divide-border">
                 {(Object.keys(RULES) as (keyof typeof RULES)[]).map((id) => (

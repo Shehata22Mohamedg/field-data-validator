@@ -154,7 +154,15 @@
   "sampleIdDigits": 7,
   "eastingDigits": 6,
   "northingDigits": 7,
-  "spacingTolerance": 5
+  "spacingTolerance": 5,
+  "zMin": 0,
+  "zMax": 3000
+ },
+ "accuracy": {
+  "setupWeightPct": 20,
+  "warningWeightPct": 25,
+  "goodFrom": 95,
+  "fairFrom": 85
  },
  "qaqc": {
   "cycle": 100,
@@ -356,6 +364,7 @@
   ]
  },
  "requirements": {
+  "Num": "RCOORR",
   "Programme": "RRRRRR",
   "Campaign": "RRRRRR",
   "Priority": "RRRRRR",

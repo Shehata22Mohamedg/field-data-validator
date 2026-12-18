@@ -61,6 +61,18 @@ export interface Limits {
   eastingDigits: number;
   northingDigits: number;
   spacingTolerance: number;
+  zMin: number;
+  zMax: number;
+}
+export interface AccuracySettings {
+  /** share of the accuracy that comes from the file setup checks (file name, sheet name, column names, file name vs data) */
+  setupWeightPct: number;
+  /** how much a warning costs, as a percentage of an error */
+  warningWeightPct: number;
+  /** accuracy from which a sheet is rated good (green) */
+  goodFrom: number;
+  /** accuracy from which a sheet is rated fair (amber); below it is poor (red) */
+  fairFrom: number;
 }
 export interface Settings {
   version: number;
@@ -69,6 +81,7 @@ export interface Settings {
   headerRow: number;
   columns: ColumnDef[];
   limits: Limits;
+  accuracy: AccuracySettings;
   qaqc: { cycle: number; blankPositions: number[]; stdPositions: number[]; fdupEvery: number };
   /** allowed values by column key; an empty list means the column is not checked against a list */
   lists: Record<string, string[]>;
@@ -99,6 +112,8 @@ export const RULES = {
   spaces: "Spaces / typing",
   spacing: "Planned point spacing",
 } as const;
+/** the checks on the file itself; they make the "file setup" part of the accuracy */
+const SETUP_RULES: string[] = [RULES.fileName, RULES.sheetName, RULES.headers, RULES.fileVsData];
 const HEADLINE_RULES: string[] = [
   RULES.fileName,
   RULES.sheetName,
@@ -139,6 +154,8 @@ export interface RowResult {
   errors: number;
   warnings: number;
   issues: Issue[];
+  /** header text of the cells that count for the accuracy: filled in, or required for the sample type */
+  checked: string[];
 }
 export interface CheckLine {
   status: "pass" | "fail" | "warn";
@@ -155,9 +172,19 @@ export interface SheetResult {
   rowsWithErrors: number;
   errorCount: number;
   warningCount: number;
+  /** cells that count: filled in, required for the sample type, or carrying an issue */
   cellsChecked: number;
   cellsWithErrors: number;
-  /** 0-100, share of checked cells without an error; null when there is no data row */
+  /** cells with warnings only */
+  cellsWithWarnings: number;
+  /** file setup checks that were run, and how many of them were lost (a warning or a wrong column name loses part of one) */
+  setupChecks: number;
+  setupLost: number;
+  /** 0-100; null when no file setup check is switched on */
+  setupScore: number | null;
+  /** 0-100; null when there is no data row */
+  dataScore: number | null;
+  /** 0-100, the file setup and data scores weighted by the settings */
   accuracy: number | null;
   checks: CheckLine[];
   fileIssues: Issue[];
@@ -186,6 +213,8 @@ export function normalizeSettings(raw: unknown): Settings {
   const fileName = isRecord(raw["fileName"]) ? raw["fileName"] : {};
   const limitsIn = isRecord(raw["limits"]) ? raw["limits"] : {};
   const qaqc = isRecord(raw["qaqc"]) ? raw["qaqc"] : {};
+  const accIn = isRecord(raw["accuracy"]) ? raw["accuracy"] : {};
+  const pct = (v: unknown, fallback: number): number => Math.min(100, Math.max(0, num(v, fallback)));
   const limits = { ...d.limits };
   for (const key of Object.keys(limits) as (keyof Limits)[]) limits[key] = num(limitsIn[key], d.limits[key]);
   const columns: ColumnDef[] = [];
@@ -218,6 +247,12 @@ export function normalizeSettings(raw: unknown): Settings {
     headerRow: Math.max(1, Math.round(num(raw["headerRow"], d.headerRow))),
     columns,
     limits,
+    accuracy: {
+      setupWeightPct: pct(accIn["setupWeightPct"], d.accuracy.setupWeightPct),
+      warningWeightPct: pct(accIn["warningWeightPct"], d.accuracy.warningWeightPct),
+      goodFrom: pct(accIn["goodFrom"], d.accuracy.goodFrom),
+      fairFrom: pct(accIn["fairFrom"], d.accuracy.fairFrom),
+    },
     qaqc: {
       cycle: Math.max(1, Math.round(num(qaqc["cycle"], d.qaqc.cycle))),
       blankPositions: nums(qaqc["blankPositions"], d.qaqc.blankPositions),
@@ -231,7 +266,6 @@ export function normalizeSettings(raw: unknown): Settings {
 }
 
 const FDUP_SKIP: string[] = [
-  "Num",
   "SampleID",
   "SampleType",
   "SampleWeight_kg",
@@ -378,6 +412,8 @@ interface Draft {
   result: SheetResult;
   /** sampleId -> row results, for the cross-file duplicate check */
   sampleIds: Map<string, RowResult[]>;
+  /** how many things the column header check looks at (each column name, plus the row they are in) */
+  headerUnits: number;
 }
 
 function emptyResult(fileName: string, sheetName: string): SheetResult {
@@ -394,6 +430,11 @@ function emptyResult(fileName: string, sheetName: string): SheetResult {
     warningCount: 0,
     cellsChecked: 0,
     cellsWithErrors: 0,
+    cellsWithWarnings: 0,
+    setupChecks: 0,
+    setupLost: 0,
+    setupScore: null,
+    dataScore: null,
     accuracy: null,
     checks: [],
     fileIssues: [],
@@ -459,7 +500,8 @@ function validateSheet(
     );
   }
   const headerCells = sheet.rows[headerIdx] ?? [];
-  const actual = headerCells.map((c) => (c.v === null ? "" : String(c.v).trim()));
+  const rawNames = headerCells.map((c) => (c.v === null ? "" : String(c.v)));
+  const actual = rawNames.map((v) => v.trim());
   while (actual.length > 0 && actual[actual.length - 1] === "") actual.pop();
   const matches = (col: ColumnDef, found: string): boolean =>
     found !== "" && (norm(found) === norm(col.label) || (ALIASES[col.key] ?? []).includes(norm(found)));
@@ -476,6 +518,8 @@ function validateSheet(
           : `Column ${columnLetter(i)}: found “${found}”, expected “${name}”`,
         found,
       );
+    } else if ((rawNames[i] ?? "") !== found) {
+      fileIssue("error", RULES.headers, `Column ${columnLetter(i)}: “${name}” has leading or trailing spaces`, rawNames[i] ?? "");
     }
     if (matches(col, found)) positional++;
   });
@@ -549,6 +593,14 @@ function validateSheet(
         errors: 0,
         warnings: 0,
         issues: [],
+        checked: columns
+          .filter((col) => {
+            if (!colIndex.has(col.key)) return false;
+            if (col.key === "SampleType" || !isBlank(get(col.key))) return true;
+            const need = type === null ? undefined : settings.requirements[col.key]?.[TYPES.indexOf(type)];
+            return need === "R" || need === "C";
+          })
+          .map((col) => col.label),
       },
       get,
       text,
@@ -587,6 +639,7 @@ function validateSheet(
   const gpsSite = new Map<number, string>();
   let lastGps: number | null = null;
   let lastSampleId: number | null = null;
+  let lastNum: number | null = null;
 
   rows.forEach((row, i) => {
     const { type } = row;
@@ -649,6 +702,16 @@ function validateSheet(
       return n;
     };
 
+    // Num: the running number of the station (a field duplicate repeats its parent's)
+    const rowNum = intCol("Num");
+    if (rowNum !== null && type !== "Fdup") {
+      if (lastNum !== null && rowNum === lastNum)
+        add(row, "Num", "error", RULES.duplicates, `Num ${rowNum} is repeated`);
+      else if (lastNum !== null && rowNum !== lastNum + 1)
+        add(row, "Num", "warning", RULES.order, `Num ${rowNum} does not follow the previous one (${lastNum})`);
+      lastNum = rowNum;
+    }
+
     const traverse = row.text("Traverse_Num");
     const campaign = row.text("Campaign");
     const gps = intCol("GPS_Point");
@@ -662,7 +725,7 @@ function validateSheet(
     const ply = decCol("PL-Y_mN");
     const x = decCol("X_mE");
     const y = decCol("Y_mN");
-    decCol("Z_m");
+    const z = decCol("Z_m");
 
     // Priority
     const priority = row.text("Priority");
@@ -819,6 +882,9 @@ function validateSheet(
       else if (L.thickStep > 0 && thick % L.thickStep !== 0) add(row, "RegoThick_cm", "warning", RULES.range, `RegoThick_cm ${thick} is not a ${L.thickStep} cm step`);
     }
 
+    if (z !== null && (z < L.zMin || z > L.zMax))
+      add(row, "Z_m", "warning", RULES.range, `Z_m ${fmtNum(z)} is outside the ${L.zMin}–${L.zMax} m range`);
+
     // coordinates
     const digits = (n: number): number => String(Math.trunc(Math.abs(n))).length;
     const coord = (col: string, n: number | null, want: number) => {
@@ -929,7 +995,29 @@ function validateSheet(
   if (!result.permit) result.permit = mostCommon(rows.map((r) => r.text("Permit Num")));
   if (!result.geologist) result.geologist = mostCommon(rows.map((r) => r.text("Geologist")));
   if (!result.date && parsed.dateSerial !== null) result.date = formatSerial(parsed.dateSerial);
-  return { result, sampleIds };
+  return { result, sampleIds, headerUnits: columns.length + 1 };
+}
+
+const toPct = (share: number): number => Math.round(share * 10000) / 100;
+/** The three scores (0-100) from the counts; used for one sheet and for any group of sheets. */
+function scores(
+  c: { setupChecks: number; setupLost: number; cellsChecked: number; cellsWithErrors: number; cellsWithWarnings: number },
+  settings: Settings,
+): { setupScore: number | null; dataScore: number | null; accuracy: number | null } {
+  const warning = settings.accuracy.warningWeightPct / 100;
+  const weight = settings.accuracy.setupWeightPct / 100;
+  const setup = c.setupChecks === 0 ? null : 1 - c.setupLost / c.setupChecks;
+  const data = c.cellsChecked === 0 ? null : 1 - (c.cellsWithErrors + warning * c.cellsWithWarnings) / c.cellsChecked;
+  const both = setup === null ? data : data === null ? setup : weight * setup + (1 - weight) * data;
+  return {
+    setupScore: setup === null ? null : toPct(setup),
+    dataScore: data === null ? null : toPct(data),
+    accuracy: both === null ? null : toPct(both),
+  };
+}
+export type Rating = "good" | "fair" | "poor";
+export function rating(accuracy: number, settings: Settings): Rating {
+  return accuracy >= settings.accuracy.goodFrom ? "good" : accuracy >= settings.accuracy.fairFrom ? "fair" : "poor";
 }
 
 function plural(n: number, word: string): string {
@@ -942,8 +1030,10 @@ function applyMode(settings: Settings, rule: string, severity: Severity): Severi
   return mode === "default" ? severity : mode;
 }
 
-function finalize(result: SheetResult, settings: Settings): SheetResult {
-  const errorCells = new Set<string>();
+function finalize(result: SheetResult, settings: Settings, headerUnits: number): SheetResult {
+  let cellsChecked = 0;
+  let errorCells = 0;
+  let warningCells = 0;
   let errors = 0;
   let warnings = 0;
   let rowsWithErrors = 0;
@@ -973,26 +1063,51 @@ function finalize(result: SheetResult, settings: Settings): SheetResult {
     errors += row.errors;
     warnings += row.warnings;
     if (row.errors > 0) rowsWithErrors++;
+    // the worst issue of each cell decides what the cell costs
+    const cells = new Map<string, Severity>();
     for (const issue of row.issues) {
       const g = group(issue.rule);
-      if (issue.severity === "error") {
-        g.errors++;
-        errorCells.add(`${row.excelRow}|${issue.column ?? ""}`);
-      } else g.warnings++;
+      if (issue.severity === "error") g.errors++;
+      else g.warnings++;
       g.rows.add(row.excelRow);
       if (issue.column) g.columns.set(issue.column, (g.columns.get(issue.column) ?? 0) + 1);
+      const key = issue.column ?? "";
+      if (issue.severity === "error" || !cells.has(key)) cells.set(key, issue.severity);
     }
+    const checked = new Set(row.checked);
+    for (const [key, severity] of cells) {
+      checked.add(key);
+      if (severity === "error") errorCells++;
+      else warningCells++;
+    }
+    cellsChecked += checked.size;
+  }
+  // file setup: one point per check that is switched on; column names lose a share of their point per wrong name
+  const warningCost = settings.accuracy.warningWeightPct / 100;
+  let setupChecks = 0;
+  let setupLost = 0;
+  for (const rule of SETUP_RULES) {
+    if (applyMode(settings, rule, "error") === null) continue;
+    setupChecks++;
+    const g = groups.get(rule);
+    if (!g) continue;
+    setupLost +=
+      rule === RULES.headers
+        ? Math.min(1, (g.errors + warningCost * g.warnings) / headerUnits)
+        : g.errors > 0
+          ? 1
+          : warningCost;
   }
   result.rowCount = result.rows.length;
   result.errorCount = errors;
   result.warningCount = warnings;
   result.rowsWithErrors = rowsWithErrors;
-  result.cellsChecked = result.rows.length * settings.columns.length;
-  result.cellsWithErrors = errorCells.size;
-  result.accuracy =
-    result.cellsChecked === 0
-      ? null
-      : Math.round((1 - result.cellsWithErrors / result.cellsChecked) * 10000) / 100;
+  result.cellsChecked = cellsChecked;
+  result.cellsWithErrors = errorCells;
+  result.cellsWithWarnings = warningCells;
+  result.setupChecks = setupChecks;
+  result.setupLost = setupLost;
+  Object.assign(result, scores(result, settings));
 
   const checks: CheckLine[] = [];
   const describe = (rule: string): CheckLine => {
@@ -1072,7 +1187,7 @@ export function validateFiles(
         message: `No sheet holding data; the data sheet must be named “${settings.sheetName}”`,
         value: file.sheets.map((s) => s.name).join(", "),
       });
-      drafts.push({ result, sampleIds: new Map() });
+      drafts.push({ result, sampleIds: new Map(), headerUnits: 1 });
     }
   }
   // SampleID must be unique across the whole batch
@@ -1099,7 +1214,7 @@ export function validateFiles(
       }
     }
   }
-  return drafts.map((d) => finalize(d.result, settings));
+  return drafts.map((d) => finalize(d.result, settings, d.headerUnits));
 }
 
 export interface Totals {
@@ -1109,18 +1224,48 @@ export interface Totals {
   rowsWithErrors: number;
   errors: number;
   warnings: number;
+  setupScore: number | null;
+  dataScore: number | null;
   accuracy: number | null;
 }
-export function totals(results: SheetResult[]): Totals {
-  const cells = results.reduce((s, r) => s + r.cellsChecked, 0);
-  const bad = results.reduce((s, r) => s + r.cellsWithErrors, 0);
+/** Totals of any group of sheets. The scores are pooled (every check and every cell counts once), not an average of percentages. */
+export function totals(results: SheetResult[], settings: Settings): Totals {
+  const sum = (pick: (r: SheetResult) => number): number => results.reduce((s, r) => s + pick(r), 0);
   return {
     files: new Set(results.map((r) => r.fileName)).size,
     sheets: results.length,
-    rows: results.reduce((s, r) => s + r.rowCount, 0),
-    rowsWithErrors: results.reduce((s, r) => s + r.rowsWithErrors, 0),
-    errors: results.reduce((s, r) => s + r.errorCount, 0),
-    warnings: results.reduce((s, r) => s + r.warningCount, 0),
-    accuracy: cells === 0 ? null : Math.round((1 - bad / cells) * 10000) / 100,
+    rows: sum((r) => r.rowCount),
+    rowsWithErrors: sum((r) => r.rowsWithErrors),
+    errors: sum((r) => r.errorCount),
+    warnings: sum((r) => r.warningCount),
+    ...scores(
+      {
+        setupChecks: sum((r) => r.setupChecks),
+        setupLost: sum((r) => r.setupLost),
+        cellsChecked: sum((r) => r.cellsChecked),
+        cellsWithErrors: sum((r) => r.cellsWithErrors),
+        cellsWithWarnings: sum((r) => r.cellsWithWarnings),
+      },
+      settings,
+    ),
   };
+}
+export interface GeologistTotals extends Totals {
+  geologist: string;
+}
+/** One line per geologist, for comparing performance. */
+export function byGeologist(results: SheetResult[], settings: Settings): GeologistTotals[] {
+  const groups = new Map<string, SheetResult[]>();
+  for (const r of results) {
+    const key = r.geologist === "" ? "—" : r.geologist;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([geologist, list]) => ({ geologist, ...totals(list, settings) }));
+}
+/** The accuracy formula in words, with the weights from the settings. */
+export function accuracyNote(settings: Settings): string {
+  const a = settings.accuracy;
+  return `Accuracy = ${a.setupWeightPct}% file setup (file name, sheet name, column names, file name vs data) + ${100 - a.setupWeightPct}% data (cells filled in or required that have no error). A warning costs ${a.warningWeightPct}% of an error.`;
 }
