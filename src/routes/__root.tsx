@@ -84,12 +84,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Field Data Validator" },
       { name: "description", content: "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks." },
-      { name: "author", content: "Lovable" },
       { property: "og:title", content: "Field Data Validator" },
       { property: "og:description", content: "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

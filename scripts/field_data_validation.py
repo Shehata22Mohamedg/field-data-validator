@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 # =====================================================
@@ -1178,82 +1178,196 @@ def validate_workbooks(workbooks, today=None, settings=None):
 # VALIDATION REPORT
 # =====================================================
 
-HEAD_FILL = PatternFill("solid", start_color="1F3B2D")
-ERR_FILL = PatternFill("solid", start_color="F8D7DA")
-WARN_FILL = PatternFill("solid", start_color="FFF3CD")
-OK_FILL = PatternFill("solid", start_color="D9EAD3")
+# Report palette: the same greens, cream and status colours as the web app.
+C_PRIMARY, C_ON_PRIMARY, C_ON_PRIMARY_MUTED = "1F4A33", "FFFFFF", "C9D8CE"
+C_CREAM, C_BAND, C_BORDER, C_TEXT, C_MUTED = "F8F5EE", "EDE8DC", "DAD4C5", "22302A", "6B6F63"
+TONES = {"error": ("F6D5D2", "9B1C1C"), "warning": ("FBEFC9", "7A5200"), "ok": ("D5EBDC", "1F6B3B")}
 MARK = {"pass": "✔", "warn": "!", "fail": "✖"}
+MARK_TONE = {"pass": "ok", "warn": "warning", "fail": "error"}
 
 
-def _write_sheet(ws, header, data, widths, wrap_col=None, status_col=None):
-    ws.append(header)
-    for cell in ws[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = HEAD_FILL
-        cell.alignment = Alignment(vertical="center", wrap_text=True)
-    for line in data:
-        ws.append(line)
-    for i, width in enumerate(widths, start=1):
-        ws.column_dimensions[get_column_letter(i)].width = width
-    for row in ws.iter_rows(min_row=2):
-        for cell in row:
-            cell.alignment = Alignment(vertical="top", wrap_text=(cell.column == wrap_col))
-        if status_col:
-            cell = row[status_col - 1]
-            value = str(cell.value or "").lower()
-            if value == "error":
-                cell.fill = ERR_FILL
-            elif value == "warning":
-                cell.fill = WARN_FILL
-            elif value == "ok":
-                cell.fill = OK_FILL
-    ws.freeze_panes = "A2"
-    ws.auto_filter.ref = ws.dimensions
+def _solid(color):
+    return PatternFill("solid", start_color=color)
+
+
+def _accuracy_tone(accuracy):
+    return TONES["ok"] if accuracy >= 99 else TONES["warning"] if accuracy >= 95 else TONES["error"]
+
+
+def _line_count(text, width):
+    return sum(max(1, math.ceil(len(line) / width)) for line in str(text).split("\n"))
+
+
+def _banner(ws, title, subtitle, columns):
+    for r, text in ((1, title), (2, subtitle)):
+        for c in range(1, columns + 1):
+            ws.cell(r, c).fill = _solid(C_PRIMARY)
+        cell = ws.cell(r, 1, text)
+        cell.font = (Font(bold=True, size=18, color=C_ON_PRIMARY) if r == 1
+                     else Font(size=10, color=C_ON_PRIMARY_MUTED))
+        cell.alignment = Alignment(vertical="center", indent=1)
+        ws.row_dimensions[r].height = 34 if r == 1 else 20
+    ws.sheet_view.showGridLines = False
+
+
+def _header(ws, row, names):
+    for i, name in enumerate(names, start=1):
+        cell = ws.cell(row, i, name.upper())
+        cell.font = Font(bold=True, size=9, color=C_MUTED)
+        cell.fill = _solid(C_BAND)
+        cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1 if i == 1 else 0)
+        cell.border = Border(bottom=Side(style="medium", color=C_PRIMARY))
+    ws.row_dimensions[row].height = 24
+
+
+def _body(ws, row, columns, wrap, striped):
+    for c in range(1, columns + 1):
+        cell = ws.cell(row, c)
+        cell.alignment = Alignment(vertical="top", horizontal="left", wrap_text=(c == wrap), indent=1 if c == 1 else 0)
+        cell.border = Border(bottom=Side(style="thin", color=C_BORDER))
+        if cell.font is None or not cell.font.b:
+            cell.font = Font(color=C_TEXT)
+        if striped and cell.fill.fill_type is None:
+            cell.fill = _solid(C_CREAM)
+
+
+def _pill(cell, tone):
+    if tone:
+        cell.fill = _solid(tone[0])
+        cell.font = Font(bold=True, color=tone[1])
+
+
+def _checks_cell(checks):
+    """The bullet list of checks, with a coloured mark per line when openpyxl supports rich text."""
+    plain = "\n".join(f"{MARK[s]}  {text}" for s, text in checks)
+    try:
+        from openpyxl.cell.rich_text import CellRichText, TextBlock
+        from openpyxl.cell.text import InlineFont
+    except ImportError:
+        return plain
+    parts = []
+    for n, (status, text) in enumerate(checks):
+        parts.append(TextBlock(InlineFont(b=True, color=TONES[MARK_TONE[status]][1]), f"{MARK[status]}  "))
+        parts.append(TextBlock(InlineFont(color=C_TEXT), text + ("\n" if n < len(checks) - 1 else "")))
+    return CellRichText(*parts)
 
 
 def write_validation_report(results, report_file):
     wb = Workbook()
-    summary = wb.active
-    summary.title = "Summary"
-    lines = []
-    for r in results:
-        bullets = "\n".join(f"{MARK[s]} {text}" for s, text in r["checks"])
-        lines.append([r["file"], r["sheet"], r["permit"], r["geologist"], r["date"], r["line"], r["row_count"],
-                      r["rows_with_errors"], r["errors"], r["warnings"], r["accuracy"], bullets])
+    files = len({r["file"] for r in results})
+    rows_total = sum(r["row_count"] for r in results)
+    rows_bad = sum(r["rows_with_errors"] for r in results)
+    errors = sum(r["errors"] for r in results)
+    warnings = sum(r["warnings"] for r in results)
     cells = sum(r["cells_checked"] for r in results)
     bad = sum(r["cells_with_errors"] for r in results)
-    lines.append(["ALL FILES", f"{len(results)} sheet(s)", "", "", "", "",
-                  sum(r["row_count"] for r in results), sum(r["rows_with_errors"] for r in results),
-                  sum(r["errors"] for r in results), sum(r["warnings"] for r in results),
-                  None if cells == 0 else round((1 - bad / cells) * 100, 2), ""])
-    _write_sheet(summary,
-                 ["File name", "Sheet", "Permit", "Geologist", "Date", "Line", "Rows", "Rows with errors",
-                  "Errors", "Warnings", "Accuracy %", "Validations"],
-                 lines, [46, 12, 10, 11, 12, 30, 8, 10, 8, 10, 11, 120], wrap_col=12)
-    for cell in summary[summary.max_row]:
-        cell.font = Font(bold=True)
+    accuracy = None if cells == 0 else round((1 - bad / cells) * 100, 2)
+    stamp = datetime.now().strftime("%d/%m/%Y %H:%M")
 
+    # ---- Summary
+    ws = wb.active
+    ws.title = "Summary"
+    ws.sheet_properties.tabColor = C_PRIMARY
+    widths = [48, 12, 10, 11, 12, 30, 15, 11, 9, 10, 12, 120]
+    for i, width in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    _banner(ws, "Field Data Validation Report",
+            f"Generated {stamp}  ·  {files} file(s)  ·  {len(results)} sheet(s)", len(widths))
+    tiles = [
+        ("Files", files, None), ("Sheets", len(results), None), ("Rows", rows_total, None),
+        ("Rows with errors", rows_bad, TONES["error"] if rows_bad else None),
+        ("Errors", errors, TONES["error"] if errors else None),
+        ("Warnings", warnings, TONES["warning"] if warnings else None),
+        ("Overall accuracy", "n/a" if accuracy is None else accuracy / 100,
+         None if accuracy is None else _accuracy_tone(accuracy)),
+    ]
+    for i, (label, value, tone) in enumerate(tiles, start=1):
+        top = ws.cell(4, i, label.upper())
+        top.font = Font(size=8, bold=True, color=C_MUTED)
+        top.fill = _solid(tone[0] if tone else C_CREAM)
+        top.alignment = Alignment(indent=1, vertical="bottom", wrap_text=True)
+        cell = ws.cell(5, i, value)
+        if label == "Overall accuracy" and accuracy is not None:
+            cell.number_format = "0.00%"
+        cell.font = Font(size=16, bold=True, color=tone[1] if tone else C_TEXT)
+        cell.fill = _solid(tone[0] if tone else C_CREAM)
+        cell.alignment = Alignment(indent=1, horizontal="left", vertical="center")
+    ws.row_dimensions[4].height = 24
+    ws.row_dimensions[5].height = 30
+    _header(ws, 7, ["File name", "Sheet", "Permit", "Geologist", "Date", "Line", "Rows", "Rows with errors",
+                    "Errors", "Warnings", "Accuracy", "Validations"])
+    for n, r in enumerate(results):
+        row = 8 + n
+        values = [r["file"], r["sheet"], r["permit"], r["geologist"], r["date"], r["line"], r["row_count"],
+                  r["rows_with_errors"], r["errors"], r["warnings"],
+                  "n/a" if r["accuracy"] is None else r["accuracy"] / 100]
+        for c, value in enumerate(values, start=1):
+            ws.cell(row, c, value)
+        ws.cell(row, 12).value = _checks_cell(r["checks"])
+        ws.cell(row, 1).font = Font(bold=True, color=C_TEXT)
+        ws.cell(row, 11).number_format = "0.00%"
+        if r["accuracy"] is not None:
+            _pill(ws.cell(row, 11), _accuracy_tone(r["accuracy"]))
+        if r["errors"] > 0:
+            ws.cell(row, 9).font = Font(bold=True, color=TONES["error"][1])
+        if r["warnings"] > 0:
+            ws.cell(row, 10).font = Font(bold=True, color=TONES["warning"][1])
+        _body(ws, row, len(widths), 12, False)
+        ws.cell(row, 1).alignment = Alignment(vertical="top", wrap_text=True, indent=1)
+        ws.cell(row, 6).alignment = Alignment(vertical="top", wrap_text=True)
+        ws.row_dimensions[row].height = max(34, 15 * _line_count("\n".join(t for _, t in r["checks"]), 125) + 6)
+    ws.freeze_panes = "A8"
+
+    # ---- Row by row and Issues
     row_sheet = wb.create_sheet("Row by row")
+    row_sheet.sheet_properties.tabColor = "B8860B"
+    r_widths = [48, 12, 10, 8, 18, 12, 12, 11, 8, 10, 120]
+    for i, width in enumerate(r_widths, start=1):
+        row_sheet.column_dimensions[get_column_letter(i)].width = width
+    _banner(row_sheet, "Row by row", f"{rows_total} data row(s)  ·  {rows_bad} with errors", len(r_widths))
+    _header(row_sheet, 3, ["File name", "Sheet", "Excel row", "Num", "SiteID", "SampleID", "SampleType", "Status",
+                           "Errors", "Warnings", "Issues"])
     issue_sheet = wb.create_sheet("Issues")
-    row_lines, issue_lines = [], []
+    issue_sheet.sheet_properties.tabColor = TONES["error"][1]
+    i_widths = [48, 12, 10, 18, 11, 30, 90, 24]
+    for i, width in enumerate(i_widths, start=1):
+        issue_sheet.column_dimensions[get_column_letter(i)].width = width
+    _banner(issue_sheet, "Issues", f"{errors} error(s)  ·  {warnings} warning(s)", len(i_widths))
+    _header(issue_sheet, 3, ["File name", "Sheet", "Excel row", "Column", "Severity", "Check", "Message", "Value"])
+
+    rr = ir = 4
+
+    def add_issue(r, excel_row, i):
+        nonlocal ir
+        values = [r["file"], r["sheet"], excel_row, i["column"] or "",
+                  "Error" if i["severity"] == "error" else "Warning", i["rule"], i["message"], i["value"]]
+        for c, value in enumerate(values, start=1):
+            issue_sheet.cell(ir, c, value)
+        _pill(issue_sheet.cell(ir, 5), TONES[i["severity"]])
+        _body(issue_sheet, ir, len(i_widths), 7, ir % 2 == 1)
+        issue_sheet.row_dimensions[ir].height = max(18, 15 * _line_count(i["message"], 95) + 3)
+        ir += 1
+
     for r in results:
         for i in r["file_issues"]:
-            issue_lines.append([r["file"], r["sheet"], None, "", i["severity"], i["rule"], i["message"], i["value"]])
+            add_issue(r, None, i)
         for row in r["rows"]:
             status = "Error" if row["errors"] > 0 else "Warning" if row["warnings"] > 0 else "OK"
-            row_lines.append([r["file"], r["sheet"], row["row"], row["num"], row["site"], row["sample"], row["type"],
-                              status, row["errors"], row["warnings"],
-                              "\n".join(f"• {i['message']}" for i in row["issues"])])
+            text = "\n".join(f"• {i['message']}" for i in row["issues"])
+            values = [r["file"], r["sheet"], row["row"], row["num"], row["site"], row["sample"], row["type"],
+                      status, row["errors"], row["warnings"], text]
+            for c, value in enumerate(values, start=1):
+                row_sheet.cell(rr, c, value)
+            _pill(row_sheet.cell(rr, 8), TONES[status.lower()])
+            _body(row_sheet, rr, len(r_widths), 11, rr % 2 == 1)
+            row_sheet.row_dimensions[rr].height = max(18, 15 * _line_count(text, 125) + 3)
+            rr += 1
             for i in row["issues"]:
-                issue_lines.append([r["file"], r["sheet"], row["row"], i["column"] or "", i["severity"], i["rule"],
-                                    i["message"], i["value"]])
-    _write_sheet(row_sheet,
-                 ["File name", "Sheet", "Excel row", "Num", "SiteID", "SampleID", "SampleType", "Status",
-                  "Errors", "Warnings", "Issues"],
-                 row_lines, [46, 12, 10, 8, 18, 12, 12, 10, 8, 10, 120], wrap_col=11, status_col=8)
-    _write_sheet(issue_sheet,
-                 ["File name", "Sheet", "Excel row", "Column", "Severity", "Check", "Message", "Value"],
-                 issue_lines, [46, 12, 10, 18, 10, 32, 90, 24], wrap_col=7, status_col=5)
+                add_issue(r, row["row"], i)
+    row_sheet.freeze_panes = "A4"
+    issue_sheet.freeze_panes = "A4"
+    row_sheet.auto_filter.ref = f"A3:{get_column_letter(len(r_widths))}{max(3, rr - 1)}"
+    issue_sheet.auto_filter.ref = f"A3:{get_column_letter(len(i_widths))}{max(3, ir - 1)}"
     wb.save(report_file)
 
 

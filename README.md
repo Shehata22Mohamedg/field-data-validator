@@ -1,29 +1,21 @@
-# Welcome to your Lovable project
+# Field Data Validator
 
-This project was built with [Lovable](https://lovable.dev).
+Validates daily Field Data Capture sheets (soil sampling) and reports, for every sheet, its permit,
+geologist, date, accuracy, a bullet-point overview of the checks and a row-by-row list of issues.
 
-## Build with Lovable
-
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Web app**: upload the daily `.xlsx` files on the Validate screen; customize every rule on the
+  Settings screen and download `validation_settings.json`.
+- **Desktop script**: `python scripts/field_data_validation.py [folder] [settings file]` combines the
+  daily files and writes `Field_Data_Validation_Report.xlsx`. It reads the same
+  `validation_settings.json` when the file sits in that folder.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+```
+bun install
+bun run dev
+bun run test
 ```
 
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+The rules live twice and must stay identical: `src/lib/validation/engine.ts` and
+`scripts/field_data_validation.py`.

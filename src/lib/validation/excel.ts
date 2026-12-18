@@ -39,53 +39,173 @@ export async function readWorkbook(fileName: string, data: ArrayBuffer): Promise
   return { fileName, sheets };
 }
 
-const bullets = (r: SheetResult): string =>
-  r.checks.map((c) => `${c.status === "pass" ? "✔" : c.status === "warn" ? "!" : "✖"} ${c.text}`).join("\n");
+// Report palette: the same greens, cream and status colours as the app.
+const C = {
+  primary: "FF1F4A33",
+  onPrimary: "FFFFFFFF",
+  onPrimaryMuted: "FFC9D8CE",
+  cream: "FFF8F5EE",
+  band: "FFEDE8DC",
+  border: "FFDAD4C5",
+  text: "FF22302A",
+  muted: "FF6B6F63",
+  errBg: "FFF6D5D2",
+  errFg: "FF9B1C1C",
+  warnBg: "FFFBEFC9",
+  warnFg: "FF7A5200",
+  okBg: "FFD5EBDC",
+  okFg: "FF1F6B3B",
+};
+const MARK = { pass: "✔", warn: "!", fail: "✖" } as const;
+const MARK_COLOR = { pass: C.okFg, warn: C.warnFg, fail: C.errFg } as const;
+const tone = (status: string): { bg: string; fg: string } | null =>
+  status === "error" ? { bg: C.errBg, fg: C.errFg } : status === "warning" ? { bg: C.warnBg, fg: C.warnFg } : status === "ok" ? { bg: C.okBg, fg: C.okFg } : null;
+const accuracyTone = (a: number): { bg: string; fg: string } =>
+  a >= 99 ? { bg: C.okBg, fg: C.okFg } : a >= 95 ? { bg: C.warnBg, fg: C.warnFg } : { bg: C.errBg, fg: C.errFg };
+/** rows needed to show wrapped text in a column about `width` characters wide */
+const lineCount = (text: string, width: number): number =>
+  text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / width)), 0);
 
 export async function buildReport(results: SheetResult[]): Promise<Blob> {
-  const XLSX = await import("xlsx");
+  const ExcelJS = (await import("exceljs")).default;
+  type Worksheet = import("exceljs").Worksheet;
+  type Row = import("exceljs").Row;
+  const solid = (argb: string) => ({ type: "pattern" as const, pattern: "solid" as const, fgColor: { argb } });
   const t = totals(results);
-  const summary: (string | number | null)[][] = [
-    ["File name", "Sheet", "Permit", "Geologist", "Date", "Line", "Rows", "Rows with errors", "Errors", "Warnings", "Accuracy %", "Validations"],
-    ...results.map((r) => [r.fileName, r.sheetName, r.permit, r.geologist, r.date, r.line, r.rowCount, r.rowsWithErrors, r.errorCount, r.warningCount, r.accuracy, bullets(r)]),
-    ["ALL FILES", `${t.sheets} sheet(s)`, "", "", "", "", t.rows, t.rowsWithErrors, t.errors, t.warnings, t.accuracy, ""],
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const wb = new ExcelJS.Workbook();
+
+  const banner = (ws: Worksheet, title: string, subtitle: string, columns: number) => {
+    for (const [r, text] of [[1, title], [2, subtitle]] as const) {
+      const row = ws.getRow(r);
+      for (let c = 1; c <= columns; c++) row.getCell(c).fill = solid(C.primary);
+      const cell = row.getCell(1);
+      cell.value = text;
+      cell.font = r === 1 ? { bold: true, size: 18, color: { argb: C.onPrimary } } : { size: 10, color: { argb: C.onPrimaryMuted } };
+      cell.alignment = { vertical: "middle", indent: 1 };
+      row.height = r === 1 ? 34 : 20;
+    }
+  };
+  const header = (ws: Worksheet, rowNumber: number, names: string[]) => {
+    const row = ws.getRow(rowNumber);
+    names.forEach((name, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = name.toUpperCase();
+      cell.font = { bold: true, size: 9, color: { argb: C.muted } };
+      cell.fill = solid(C.band);
+      cell.alignment = { vertical: "middle", wrapText: true, indent: i === 0 ? 1 : 0 };
+      cell.border = { bottom: { style: "medium", color: { argb: C.primary } } };
+    });
+    row.height = 24;
+  };
+  const body = (row: Row, columns: number, wrap: number, striped: boolean) => {
+    for (let c = 1; c <= columns; c++) {
+      const cell = row.getCell(c);
+      cell.alignment = { vertical: "top", horizontal: "left", wrapText: c === wrap, indent: c === 1 ? 1 : 0 };
+      cell.border = { bottom: { style: "thin", color: { argb: C.border } } };
+      cell.font = { ...cell.font, color: cell.font?.color ?? { argb: C.text } };
+      if (striped && !cell.fill) cell.fill = solid(C.cream);
+    }
+  };
+  const pill = (row: Row, column: number, colors: { bg: string; fg: string } | null) => {
+    if (!colors) return;
+    const cell = row.getCell(column);
+    cell.fill = solid(colors.bg);
+    cell.font = { bold: true, color: { argb: colors.fg } };
+  };
+
+  // ---- Summary
+  const summary = wb.addWorksheet("Summary", { properties: { tabColor: { argb: C.primary } }, views: [{ showGridLines: false, state: "frozen", ySplit: 7 }] });
+  const sWidths = [48, 12, 10, 11, 12, 30, 15, 11, 9, 10, 12, 120];
+  summary.columns = sWidths.map((width) => ({ width }));
+  banner(summary, "Field Data Validation Report", `Generated ${stamp}  ·  ${t.files} file(s)  ·  ${t.sheets} sheet(s)`, sWidths.length);
+  const tiles: [string, string | number, { bg: string; fg: string } | null][] = [
+    ["Files", t.files, null],
+    ["Sheets", t.sheets, null],
+    ["Rows", t.rows, null],
+    ["Rows with errors", t.rowsWithErrors, t.rowsWithErrors > 0 ? tone("error") : null],
+    ["Errors", t.errors, t.errors > 0 ? tone("error") : null],
+    ["Warnings", t.warnings, t.warnings > 0 ? tone("warning") : null],
+    ["Overall accuracy", t.accuracy === null ? "n/a" : t.accuracy / 100, t.accuracy === null ? null : accuracyTone(t.accuracy)],
   ];
-  const rowByRow: (string | number)[][] = [
-    ["File name", "Sheet", "Excel row", "Num", "SiteID", "SampleID", "SampleType", "Status", "Errors", "Warnings", "Issues"],
-  ];
-  const issues: (string | number)[][] = [
-    ["File name", "Sheet", "Excel row", "Column", "Severity", "Check", "Message", "Value"],
-  ];
+  tiles.forEach(([label, value, colors], i) => {
+    const top = summary.getRow(4).getCell(i + 1);
+    top.value = label.toUpperCase();
+    top.font = { size: 8, bold: true, color: { argb: C.muted } };
+    top.fill = solid(colors?.bg ?? C.cream);
+    top.alignment = { indent: 1, vertical: "bottom", wrapText: true };
+    const cell = summary.getRow(5).getCell(i + 1);
+    cell.value = value;
+    if (typeof value === "number" && label === "Overall accuracy") cell.numFmt = "0.00%";
+    cell.font = { size: 16, bold: true, color: { argb: colors?.fg ?? C.text } };
+    cell.fill = solid(colors?.bg ?? C.cream);
+    cell.alignment = { indent: 1, horizontal: "left", vertical: "middle" };
+  });
+  summary.getRow(4).height = 24;
+  summary.getRow(5).height = 30;
+  header(summary, 7, ["File name", "Sheet", "Permit", "Geologist", "Date", "Line", "Rows", "Rows with errors", "Errors", "Warnings", "Accuracy", "Validations"]);
+  results.forEach((r, i) => {
+    const row = summary.getRow(8 + i);
+    row.values = [r.fileName, r.sheetName, r.permit, r.geologist, r.date, r.line, r.rowCount, r.rowsWithErrors, r.errorCount, r.warningCount, r.accuracy === null ? "n/a" : r.accuracy / 100];
+    row.getCell(12).value = {
+      richText: r.checks.flatMap((c, n) => [
+        { font: { bold: true, color: { argb: MARK_COLOR[c.status] } }, text: `${MARK[c.status]}  ` },
+        { font: { color: { argb: C.text } }, text: c.text + (n < r.checks.length - 1 ? "\n" : "") },
+      ]),
+    };
+    row.getCell(1).font = { bold: true };
+    row.getCell(11).numFmt = "0.00%";
+    if (r.accuracy !== null) pill(row, 11, accuracyTone(r.accuracy));
+    if (r.errorCount > 0) row.getCell(9).font = { bold: true, color: { argb: C.errFg } };
+    if (r.warningCount > 0) row.getCell(10).font = { bold: true, color: { argb: C.warnFg } };
+    body(row, sWidths.length, 12, false);
+    row.getCell(1).alignment = { vertical: "top", wrapText: true, indent: 1 };
+    row.getCell(6).alignment = { vertical: "top", wrapText: true };
+    row.height = Math.max(34, 15 * lineCount(r.checks.map((c) => c.text).join("\n"), 125) + 6);
+  });
+
+  // ---- Row by row and Issues
+  const rowsSheet = wb.addWorksheet("Row by row", { properties: { tabColor: { argb: "FFB8860B" } }, views: [{ showGridLines: false, state: "frozen", ySplit: 3 }] });
+  const rWidths = [48, 12, 10, 8, 18, 12, 12, 11, 8, 10, 120];
+  rowsSheet.columns = rWidths.map((width) => ({ width }));
+  banner(rowsSheet, "Row by row", `${t.rows} data row(s)  ·  ${t.rowsWithErrors} with errors`, rWidths.length);
+  header(rowsSheet, 3, ["File name", "Sheet", "Excel row", "Num", "SiteID", "SampleID", "SampleType", "Status", "Errors", "Warnings", "Issues"]);
+  const issuesSheet = wb.addWorksheet("Issues", { properties: { tabColor: { argb: C.errFg } }, views: [{ showGridLines: false, state: "frozen", ySplit: 3 }] });
+  const iWidths = [48, 12, 10, 18, 11, 30, 90, 24];
+  issuesSheet.columns = iWidths.map((width) => ({ width }));
+  banner(issuesSheet, "Issues", `${t.errors} error(s)  ·  ${t.warnings} warning(s)`, iWidths.length);
+  header(issuesSheet, 3, ["File name", "Sheet", "Excel row", "Column", "Severity", "Check", "Message", "Value"]);
+
+  let rr = 4;
+  let ir = 4;
+  const addIssue = (r: SheetResult, excelRow: number | null, i: SheetResult["fileIssues"][number]) => {
+    const row = issuesSheet.getRow(ir);
+    row.values = [r.fileName, r.sheetName, excelRow, i.column ?? "", i.severity === "error" ? "Error" : "Warning", i.rule, i.message, i.value];
+    pill(row, 5, tone(i.severity));
+    body(row, iWidths.length, 7, ir % 2 === 1);
+    row.height = Math.max(18, 15 * lineCount(i.message, 95) + 3);
+    ir++;
+  };
   for (const r of results) {
-    for (const i of r.fileIssues) issues.push([r.fileName, r.sheetName, "", "", i.severity, i.rule, i.message, i.value]);
-    for (const row of r.rows) {
-      rowByRow.push([
-        r.fileName,
-        r.sheetName,
-        row.excelRow,
-        row.num,
-        row.siteId,
-        row.sampleId,
-        row.sampleType,
-        row.errors > 0 ? "Error" : row.warnings > 0 ? "Warning" : "OK",
-        row.errors,
-        row.warnings,
-        row.issues.map((i) => `• ${i.message}`).join("\n"),
-      ]);
-      for (const i of row.issues)
-        issues.push([r.fileName, r.sheetName, row.excelRow, i.column ?? "", i.severity, i.rule, i.message, i.value]);
+    for (const i of r.fileIssues) addIssue(r, null, i);
+    for (const data of r.rows) {
+      const status = data.errors > 0 ? "Error" : data.warnings > 0 ? "Warning" : "OK";
+      const text = data.issues.map((i) => `• ${i.message}`).join("\n");
+      const row = rowsSheet.getRow(rr);
+      row.values = [r.fileName, r.sheetName, data.excelRow, data.num, data.siteId, data.sampleId, data.sampleType, status, data.errors, data.warnings, text];
+      pill(row, 8, tone(status.toLowerCase()));
+      body(row, rWidths.length, 11, rr % 2 === 1);
+      row.height = Math.max(18, 15 * lineCount(text, 125) + 3);
+      rr++;
+      for (const i of data.issues) addIssue(r, data.excelRow, i);
     }
   }
-  const wb = XLSX.utils.book_new();
-  const add = (name: string, data: unknown[][], widths: number[]) => {
-    const ws = XLSX.utils.aoa_to_sheet(data);
-    ws["!cols"] = widths.map((wch) => ({ wch }));
-    XLSX.utils.book_append_sheet(wb, ws, name);
-  };
-  add("Summary", summary, [46, 12, 10, 10, 12, 30, 8, 14, 8, 10, 11, 120]);
-  add("Row by row", rowByRow, [46, 12, 10, 8, 18, 12, 12, 10, 8, 10, 120]);
-  add("Issues", issues, [46, 12, 10, 18, 10, 30, 90, 24]);
-  const out = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  rowsSheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: Math.max(3, rr - 1), column: rWidths.length } };
+  issuesSheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: Math.max(3, ir - 1), column: iWidths.length } };
+
+  const out = await wb.xlsx.writeBuffer();
   return new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
