@@ -36,17 +36,19 @@ jobs:
         env:
           GITHUB_PAGES: "true"
           VITE_APP_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
-      - name: Verify website files
+      - name: Assemble and verify website
         run: |
-          test -s dist/client/index.html
-          test -s dist/client/entry/index.html
-          test -s dist/client/settings/index.html
+          cp dist/client/sw.js .output/public/sw.js
+          cp dist/client/workbox-*.js .output/public/
+          test -s .output/public/index.html
+          test -s .output/public/entry/index.html
+          test -s .output/public/settings/index.html
           test -s dist/client/sw.js
-          touch dist/client/.nojekyll
+          touch .output/public/.nojekyll
       - name: Upload website only
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/client
+          path: .output/public
 
   deploy:
     environment:

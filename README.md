@@ -27,9 +27,10 @@ The rules live twice and must stay identical: `src/lib/validation/engine.ts` and
 ## Publish on GitHub Pages
 
 The workflow `.github/workflows/github-pages.yml` builds the actual app, renders all three screens
-as static HTML, and uploads **only `dist/client`**. It replaces the Jekyll workflow that published
-the README. The repository path is detected automatically using GitHub Pages metadata; no keys
-or paid AI service are required for the app's on-device voice notes.
+as static HTML in `.output/public`, adds the service worker generated in `dist/client`, and uploads
+**only `.output/public`**. It replaces the Jekyll workflow that published the README. The repository
+path is detected automatically using GitHub Pages metadata; no keys or paid AI service are required
+for the app's on-device voice notes.
 
 1. Make sure these changes are present on your GitHub repository's default branch.
 2. Open the repository **Settings → Pages**.
@@ -62,5 +63,6 @@ For a local static-build check at a sample repository prefix:
 GITHUB_PAGES=true VITE_APP_BASE_PATH=/field-data/ bun run build
 ```
 
-The output must contain `index.html`, `entry/index.html`, `settings/index.html` and `sw.js` under
-`dist/client`. Normal development and other hosting retain the existing server-rendered setup.
+The output must contain `index.html`, `entry/index.html`, and `settings/index.html` under
+`.output/public`, and `sw.js` under `dist/client`. The workflow copies the service worker into the
+Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
