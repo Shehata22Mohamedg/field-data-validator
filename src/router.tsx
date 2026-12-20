@@ -9,6 +9,8 @@ export const getRouter = () => {
   const router = createRouter({
     routeTree,
     basepath: import.meta.env.BASE_URL,
+    // Pages uses directory-style URLs; match the prerenderer's trailing slash.
+    trailingSlash: import.meta.env["VITE_GITHUB_PAGES"] ? "always" : "never",
     context: { queryClient },
     scrollRestoration: true,
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.

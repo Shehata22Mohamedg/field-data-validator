@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createRouter, rootRouteId } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
@@ -13,5 +13,19 @@ describe("App routing", () => {
     const matches = router.matchRoutes("/");
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+  });
+
+  it("matches all screens underneath a GitHub repository prefix", () => {
+    for (const [path, routeId] of [["/", "/"], ["/entry/", "/entry"], ["/settings/", "/settings"]]) {
+      const router = createRouter({
+        routeTree,
+        context: { queryClient: new QueryClient() },
+        history: createMemoryHistory({ initialEntries: [`/field-data${path}`] }),
+        basepath: "/field-data/",
+        trailingSlash: "always",
+      });
+      expect(router.latestLocation.pathname).toBe(path);
+      expect(router.matchRoutes(router.latestLocation.pathname).at(-1)?.routeId).toBe(routeId);
+    }
   });
 });

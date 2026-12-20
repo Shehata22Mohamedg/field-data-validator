@@ -34,13 +34,14 @@ export default defineConfig({
     router: { basepath: basePath },
     ...(githubPages
       ? {
-          pages: ["", "entry", "settings"].map((path) => ({ path: `${basePath}${path}` })),
+          pages: ["", "entry/", "settings/"].map((path) => ({ path: `${basePath}${path}` })),
           prerender: { enabled: true, autoStaticPathsDiscovery: false, concurrency: 2 },
         }
       : {}),
   },
   vite: {
     base: basePath,
+    define: { "import.meta.env.VITE_GITHUB_PAGES": JSON.stringify(githubPages) },
     worker: { plugins: () => [dropBundledVoiceRuntime] },
     plugins: [
       dropBundledVoiceRuntime,
@@ -60,13 +61,13 @@ export default defineConfig({
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) =>
-                request.mode === "navigate" && !url.pathname.startsWith(`${basePath}~oauth`),
+                request.mode === "navigate" && !/\/~oauth(?:\/|$)/.test(url.pathname),
               handler: "NetworkFirst",
               options: { networkTimeoutSeconds: 4, matchOptions: { ignoreSearch: true } },
             },
             {
               urlPattern: ({ url, sameOrigin }) =>
-                sameOrigin && url.pathname.startsWith(`${basePath}assets/`),
+                sameOrigin && /\/assets\//.test(url.pathname),
               handler: "CacheFirst",
               options: { cacheName: "app-assets" },
             },
