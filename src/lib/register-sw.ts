@@ -1,7 +1,9 @@
 // The only place the offline service worker is registered. It runs on the published app only:
 // never in development, inside the editor's preview frame, or on preview addresses, where it
 // would serve stale pages. Add ?sw=off to the address to switch it off on a device.
-const SW_PATH = "/sw.js";
+import { appPath } from "./app-path";
+
+const SW_PATH = appPath("sw.js");
 /** pages kept for opening the app without internet */
 const OFFLINE_PAGES = ["/", "/entry", "/settings"];
 
@@ -47,8 +49,13 @@ export async function registerOfflineSupport(): Promise<void> {
     const cache = await caches.open(`workbox-runtime-${registration.scope}`);
     await Promise.all(
       OFFLINE_PAGES.map(async (path) => {
-        const response = await fetch(path, { credentials: "same-origin" });
-        if (response.ok) await cache.put(path, response);
+        const url = appPath(path);
+        const response = await fetch(url, { credentials: "same-origin" });
+        if (response.ok) {
+          await cache.put(url, response.clone());
+          // Static hosts redirect directory URLs to a trailing slash. Keep both forms.
+          if (!url.endsWith("/")) await cache.put(`${url}/`, response);
+        }
       }),
     );
   } catch {

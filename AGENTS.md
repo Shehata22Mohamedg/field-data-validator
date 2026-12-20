@@ -41,3 +41,4 @@ use the editor.
 - Offline support is vite-plugin-pwa (generateSW) registered only by `src/lib/register-sw.ts`; add every new page route to its `OFFLINE_PAGES` — why: pages open offline only if they were stored, and previews must never register the worker.
 
 - Voice transcription uses Whisper model.generate with decoder_input_ids for the geology prompt, not pipeline prompt_ids (unsupported here); only one model is kept in worker memory — why: geology spelling must improve without exceeding phone memory.
+- GitHub Pages builds use `GITHUB_PAGES=true` to prerender the three public screens and upload only `dist/client`; use `appPath`/Vite BASE_URL for app-owned file URLs and the same router basepath — why: Pages has no server and project sites live under a repository prefix.

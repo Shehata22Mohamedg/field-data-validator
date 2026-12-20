@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ValidationProvider } from "../components/validation-store";
 import { Toaster } from "../components/ui/sonner";
 import { registerOfflineSupport } from "../lib/register-sw";
+import { appPath } from "../lib/app-path";
 
 function NotFoundComponent() {
   return (
@@ -65,7 +66,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             Try again
           </button>
           <a
-            href="/"
+            href={appPath("/")}
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Go home
@@ -103,9 +104,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap",
       },
-      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", href: appPath("favicon.svg"), type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: appPath("apple-touch-icon.png") },
+      { rel: "manifest", href: appPath("manifest.webmanifest") },
     ],
   }),
   shellComponent: RootShell,

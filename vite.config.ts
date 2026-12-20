@@ -10,6 +10,11 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 
+// GitHub Pages serves only static files, often underneath the repository name.
+// Other deployments retain the existing server-rendered configuration.
+const githubPages = process.env["GITHUB_PAGES"] === "true";
+const basePath = process.env["VITE_APP_BASE_PATH"] || "/";
+
 // The voice engine's 27 MB runtime file is fetched once from its CDN and kept on the device, so the
 // copy the bundler would also emit is never requested. It is above the 25 MB per-file hosting
 // limit, so it is left out of the build.
@@ -26,8 +31,16 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    router: { basepath: basePath },
+    ...(githubPages
+      ? {
+          pages: ["", "entry", "settings"].map((path) => ({ path: `${basePath}${path}` })),
+          prerender: { enabled: true, autoStaticPathsDiscovery: false, concurrency: 2 },
+        }
+      : {}),
   },
   vite: {
+    base: basePath,
     worker: { plugins: () => [dropBundledVoiceRuntime] },
     plugins: [
       dropBundledVoiceRuntime,
@@ -47,13 +60,13 @@ export default defineConfig({
           runtimeCaching: [
             {
               urlPattern: ({ request, url }) =>
-                request.mode === "navigate" && !url.pathname.startsWith("/~oauth"),
+                request.mode === "navigate" && !url.pathname.startsWith(`${basePath}~oauth`),
               handler: "NetworkFirst",
               options: { networkTimeoutSeconds: 4, matchOptions: { ignoreSearch: true } },
             },
             {
               urlPattern: ({ url, sameOrigin }) =>
-                sameOrigin && url.pathname.startsWith("/assets/"),
+                sameOrigin && url.pathname.startsWith(`${basePath}assets/`),
               handler: "CacheFirst",
               options: { cacheName: "app-assets" },
             },

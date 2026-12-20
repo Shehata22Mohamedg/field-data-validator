@@ -23,3 +23,44 @@ bun run test
 
 The rules live twice and must stay identical: `src/lib/validation/engine.ts` and
 `scripts/field_data_validation.py`.
+
+## Publish on GitHub Pages
+
+The workflow `.github/workflows/github-pages.yml` builds the actual app, renders all three screens
+as static HTML, and uploads **only `dist/client`**. It replaces the Jekyll workflow that published
+the README. The repository path is detected automatically using GitHub Pages metadata; no keys
+or paid AI service are required for the app's on-device voice notes.
+
+1. Make sure these changes are present on your GitHub repository's default branch.
+2. Open the repository **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**. Do not select a branch
+   or add the suggested Jekyll workflow.
+4. Open **Actions → Deploy app to GitHub Pages → Run workflow**. Choose the default branch,
+   then press **Run workflow**. Future pushes to the default branch run it automatically.
+5. Wait for both **build** and **deploy** to turn green. Open the website link shown by the
+   deploy job or **Settings → Pages → Visit site**.
+6. Test **Validate**, **Data entry** and **Settings**, and refresh each page. In Data entry,
+   import a workbook, edit a cell and export it again.
+7. For field use, open the site online on the actual device first. Open Data entry and prepare
+   voice notes (Most accurate downloads about 250 MB), then test again with airplane mode on.
+   Browser data and downloaded voice models belong to this site's address; they are not copied
+   from another host.
+
+GitHub Pages is available for public repositories on GitHub Free; private-repository Pages
+requires an eligible GitHub plan. Pages sites are generally public even with a private repository.
+Keep private spreadsheets out of the repository: the workflow uploads app files, not your source
+README, Python script or local Excel data.
+
+If a run fails, open its red step under Actions for the reason. A Pages setup error usually means
+step 3 has not been completed. A dependency-install error or failed test must be fixed before the
+website can deploy. If the old README still appears after a successful deployment, verify the
+Source is GitHub Actions and reload the site without its old cached copy.
+
+For a local static-build check at a sample repository prefix:
+
+```sh
+GITHUB_PAGES=true VITE_APP_BASE_PATH=/field-data/ bun run build
+```
+
+The output must contain `index.html`, `entry/index.html`, `settings/index.html` and `sw.js` under
+`dist/client`. Normal development and other hosting retain the existing server-rendered setup.
