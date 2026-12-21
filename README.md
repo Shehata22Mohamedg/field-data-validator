@@ -13,6 +13,20 @@ geologist, date, accuracy, a bullet-point overview of the checks and a row-by-ro
   daily files and writes `Field_Data_Validation_Report.xlsx`. It reads the same
   `validation_settings.json` when the file sits in that folder.
 
+## Permit borders
+
+Settings → Permit borders contains the 14 supplied permit polygons in WGS84 / UTM 29N.
+Both planned and actual positions are checked independently against the row's permit, including
+concave borders. A point on the border is accepted; the default allowance outside it is 0 metres.
+Outside positions are errors in the row report and contribute to data accuracy. A missing polygon
+or a different Datum_Zone gives a warning rather than an incorrect inside/outside result.
+
+Edit corners and tolerance, or replace the polygons with a CSV containing `permit`, `corner`,
+`easting_m`, and `northing_m` (additional columns are ignored). Corners follow their numbered order,
+not a bounding box. Download settings to keep changes and use them with the desktop script.
+Run its regression checks with `python -m unittest scripts.test_traverse_ranges` after installing
+the desktop script's dependencies.
+
 ## Development
 
 ```

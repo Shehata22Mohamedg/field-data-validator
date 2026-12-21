@@ -185,6 +185,65 @@ describe("field data validation", () => {
 
   });
 
+  describe("permit borders", () => {
+    const settings = () => {
+      const s = normalizeSettings(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
+      s.permitBorders.polygons = { "3419": [[365000, 2530000], [365200, 2530000], [365200, 2531000], [365000, 2531000]] };
+      return s;
+    };
+    const issues = (overrides: Partial<Record<ColumnName, Cell>>, s = settings()) =>
+      run(file({ rows: [sofRow(overrides)] }), s).result.rows.flatMap((r) => r.issues).filter((i) => i.rule === RULES.permitBorders);
+
+    it("accepts planned and actual positions inside the row's permit", () => {
+      expect(issues({})).toEqual([]);
+    });
+    it("flags planned coordinates outside the permit independently", () => {
+      expect(issues({ "PL-X_mE": text(364999) }).map((i) => [i.column, i.severity, i.message])).toEqual([
+        ["PL-X_mE", "error", "Planned position (364999, 2530908) is outside permit PR3419 border (tolerance 0 m)"],
+      ]);
+    });
+    it("flags actual coordinates outside the permit independently", () => {
+      expect(issues({ X_mE: text(365201) }).map((i) => [i.column, i.severity])).toEqual([["X_mE", "error"]]);
+    });
+    it("flags both pairs when both are outside", () => {
+      expect(issues({ "PL-X_mE": text(364999), X_mE: text(365201) }).map((i) => i.column)).toEqual(["PL-X_mE", "X_mE"]);
+    });
+    it("includes positions on edges and corners", () => {
+      expect(issues({ "PL-X_mE": text(365000), "PL-Y_mN": text(2530000), X_mE: text(365200) })).toEqual([]);
+    });
+    it("uses the configurable metre tolerance", () => {
+      const s = settings(); s.permitBorders.toleranceMeters = 1;
+      expect(issues({ X_mE: text(365201) }, s)).toEqual([]);
+      expect(issues({ X_mE: text(365201.1) }, s)).toHaveLength(1);
+    });
+    it("warns rather than claiming a pass when a permit has no polygon", () => {
+      const s = settings(); s.permitBorders.polygons = {};
+      expect(issues({}, s).map((i) => [i.column, i.severity])).toEqual([["Permit Num", "warning"]]);
+    });
+    it("does not compare coordinates in another datum/zone", () => {
+      expect(issues({ Datum_Zone: text("28N"), X_mE: text(365201) }).map((i) => [i.column, i.severity])).toEqual([["Datum_Zone", "warning"]]);
+    });
+    it("does not treat missing coordinate pairs as outside", () => {
+      expect(issues({ "PL-X_mE": text(null), X_mE: text(null) })).toEqual([]);
+    });
+    it("supports changing severity and switching the rule off", () => {
+      const s = settings(); s.rules["permitBorders"] = "warning";
+      expect(issues({ X_mE: text(365201) }, s)[0]?.severity).toBe("warning");
+      s.rules["permitBorders"] = "off";
+      expect(issues({ X_mE: text(365201) }, s)).toEqual([]);
+    });
+    it("lowers data accuracy for an outside position", () => {
+      const good = run(file({}), settings()).result;
+      const bad = run(file({ rows: [sofRow({ X_mE: text(365201), "PL-X_mE": text(365190) })] }), settings()).result;
+      expect(bad.dataScore ?? 0).toBeLessThan(good.dataScore ?? 0);
+      expect(bad.setupScore).toBe(good.setupScore);
+    });
+    it("keeps borders through settings export/import and supplies defaults for old files", () => {
+      expect(normalizeSettings(JSON.parse(JSON.stringify(settings()))).permitBorders).toEqual(settings().permitBorders);
+      expect(Object.keys(normalizeSettings({}).permitBorders.polygons)).toHaveLength(14);
+    });
+  });
+
   it("requires the exact column names in the exact order", () => {
     const renamed = [...EXPECTED_COLUMNS] as string[];
     renamed[2] = "Campain";
