@@ -20,6 +20,7 @@ import {
   type RuleMode,
 } from "@/lib/validation/engine";
 import { downloadBlob } from "@/lib/validation/excel";
+import { parsePermitCsv } from "@/lib/validation/permit-borders";
 
 const TABS = [
   { id: "general", label: "General & limits" },
@@ -27,6 +28,7 @@ const TABS = [
   { id: "lists", label: "Dropdown lists" },
   { id: "required", label: "Required fields" },
   { id: "checks", label: "Checks" },
+  { id: "borders", label: "Permit borders" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -86,6 +88,7 @@ const RULE_HELP: Record<keyof typeof RULES, string> = {
   fileVsData: "Date, permit and geologist in the file name match the data inside.",
   headers: "Column names are in the right row, spelled and ordered as in the Columns tab.",
   distance: "Actual position is close enough to the planned point.",
+  permitBorders: "Planned and actual positions are inside the row's permit polygon. Missing borders or a different datum/zone give a warning.",
   required: "Fields that must be filled for the sample type.",
   mustBeBlank: "Fields that must stay empty for the sample type.",
   format: "Whole numbers, decimals, real dates, traverse and SampleID patterns, coordinate digits.",
@@ -159,6 +162,7 @@ function SettingsPage() {
   const navigate = Route.useNavigate();
   const { settings, setSettings, update, isDefault } = useValidation();
   const importRef = useRef<HTMLInputElement>(null);
+  const bordersRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [listKey, setListKey] = useState("Lithology");
 
@@ -596,6 +600,53 @@ function SettingsPage() {
                       })}
                   </tbody>
                 </table>
+              </div>
+            </Card>
+          )}
+
+          {tab === "borders" && (
+            <Card title="Permit borders" description="Check planned and actual metre coordinates against the permit corners, in corner-number order. Points on the border are included. No coordinate conversion is performed.">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Border datum / UTM zone" hint="Your supplied corners use WGS84 / UTM 29N; sheet Datum_Zone must match.">
+                  <input aria-label="Border datum / UTM zone" className={inputClass} value={settings.permitBorders.datumZone}
+                    onChange={(e) => update((d) => void (d.permitBorders.datumZone = e.target.value.trim()))} />
+                </Field>
+                <Field label="Border tolerance, m" hint="0 means no allowance outside the border.">
+                  <NumberInput label="Border tolerance, m" value={settings.permitBorders.toleranceMeters}
+                    onChange={(n) => update((d) => void (d.permitBorders.toleranceMeters = n))} />
+                </Field>
+              </div>
+              <Button className="mt-4" variant="secondary" onClick={() => bordersRef.current?.click()}><Upload /> Import permit corners CSV</Button>
+              <input ref={bordersRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Choose permit corners CSV"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const polygons = parsePermitCsv(await file.text());
+                    update((d) => void (d.permitBorders.polygons = polygons));
+                    setNotice({ ok: true, text: `Loaded ${Object.keys(polygons).length} permit borders from ${file.name}. Download settings to keep them and use them with Python.` });
+                  } catch (error) {
+                    setNotice({ ok: false, text: error instanceof Error ? error.message : "Invalid permit corners CSV." });
+                  }
+                  if (bordersRef.current) bordersRef.current.value = "";
+                }} />
+              <p className="mt-3 text-sm text-muted-foreground">CSV columns: permit, corner, easting_m, northing_m. Import replaces the full border list. Download settings to keep changes.</p>
+              <div className="mt-4 space-y-2">
+                {Object.entries(settings.permitBorders.polygons).map(([permit, points]) => (
+                  <details key={permit} className="rounded border border-border p-3">
+                    <summary className="cursor-pointer font-medium">PR{permit} · {points.length} corners</summary>
+                    <div className="mt-3 flex justify-end"><Button variant="secondary" size="sm" onClick={() => update((d) => { delete d.permitBorders.polygons[permit]; })}><Trash2 /> Remove PR{permit}</Button></div>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {points.map((point, i) => (
+                        <div key={i} className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2">
+                          <span className="text-sm">{i + 1}</span>
+                          {([0, 1] as const).map((axis) => <input key={axis} type="number" step="any" className={inputClass} aria-label={`PR${permit} corner ${i + 1} ${axis === 0 ? "easting" : "northing"}`} value={point[axis]}
+                            onChange={(e) => { const value = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(value)) update((d) => { const p = d.permitBorders.polygons[permit]?.[i]; if (p) p[axis] = value; }); }} />)}
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ))}
               </div>
             </Card>
           )}

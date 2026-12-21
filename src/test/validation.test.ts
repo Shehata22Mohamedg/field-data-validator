@@ -364,7 +364,7 @@ describe("field data validation", () => {
             "Field Sequence": text(800),
             Traverse_Num: text("INFL_T030"),
           }),
-          station(4, { SiteID: text("INFL_T030-999") }),
+          station(4, { SiteID: text("INFL_T030-999"), "PL-X_mE": text(400000), X_mE: text(400004) }),
           sofRow({
             SampleType: text("Fdup"),
             SampleID: text(1007001),

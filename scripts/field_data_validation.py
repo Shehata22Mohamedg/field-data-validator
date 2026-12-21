@@ -68,63 +68,368 @@ DAILY_FILE_PATTERN = re.compile(
 DEFAULT_SETTINGS = json.loads(r"""
 {
  "version": 1,
- "fileName": {"title": "Field_Data_Capture_Sheet", "permitPrefix": "PR"},
+ "fileName": {
+  "title": "Field_Data_Capture_Sheet",
+  "permitPrefix": "PR"
+ },
  "sheetName": "Field",
  "headerRow": 6,
  "columns": [
-  {"key": "Num", "label": "Num"},
-  {"key": "Programme", "label": "Programme"},
-  {"key": "Campaign", "label": "Campaign"},
-  {"key": "Priority", "label": "Priority"},
-  {"key": "Target", "label": "Target"},
-  {"key": "GPS_Point", "label": "GPS_Point"},
-  {"key": "Permit Num", "label": "Permit Num"},
-  {"key": "Traverse_Num", "label": "Traverse_Num"},
-  {"key": "Field Sequence", "label": "Field Sequence"},
-  {"key": "Point", "label": "Point"},
-  {"key": "SiteID", "label": "SiteID"},
-  {"key": "SampleID", "label": "SampleID"},
-  {"key": "SampleType", "label": "SampleType"},
-  {"key": "SampleDate", "label": "SampleDate"},
-  {"key": "SampleDepth_cm", "label": "SampleDepth_cm"},
-  {"key": "SampleWeight_kg", "label": "SampleWeight_kg"},
-  {"key": "PL-X_mE", "label": "PL-X_mE"},
-  {"key": "PL-Y_mN", "label": "PL-Y_mN"},
-  {"key": "X_mE", "label": "X_mE"},
-  {"key": "Y_mN", "label": "Y_mN"},
-  {"key": "Z_m", "label": "Z_m"},
-  {"key": "Datum_Zone", "label": "Datum_Zone"},
-  {"key": "Geologist", "label": "Geologist"},
-  {"key": "Lithology", "label": "Lithology"},
-  {"key": "Alteration", "label": "Alteration"},
-  {"key": "Rego-Regime", "label": "Rego-Regime"},
-  {"key": "Rego-Type", "label": "Rego-Type"},
-  {"key": "RegoThick_cm", "label": "RegoThick_cm"},
-  {"key": "SoilColour", "label": "SoilColour"},
-  {"key": "SoilType", "label": "SoilType"},
-  {"key": "Landform", "label": "Landform"},
-  {"key": "SlopeSteep", "label": "SlopeSteep"},
-  {"key": "SiteDescription", "label": "SiteDescription"}
+  {
+   "key": "Num",
+   "label": "Num"
+  },
+  {
+   "key": "Programme",
+   "label": "Programme"
+  },
+  {
+   "key": "Campaign",
+   "label": "Campaign"
+  },
+  {
+   "key": "Priority",
+   "label": "Priority"
+  },
+  {
+   "key": "Target",
+   "label": "Target"
+  },
+  {
+   "key": "GPS_Point",
+   "label": "GPS_Point"
+  },
+  {
+   "key": "Permit Num",
+   "label": "Permit Num"
+  },
+  {
+   "key": "Traverse_Num",
+   "label": "Traverse_Num"
+  },
+  {
+   "key": "Field Sequence",
+   "label": "Field Sequence"
+  },
+  {
+   "key": "Point",
+   "label": "Point"
+  },
+  {
+   "key": "SiteID",
+   "label": "SiteID"
+  },
+  {
+   "key": "SampleID",
+   "label": "SampleID"
+  },
+  {
+   "key": "SampleType",
+   "label": "SampleType"
+  },
+  {
+   "key": "SampleDate",
+   "label": "SampleDate"
+  },
+  {
+   "key": "SampleDepth_cm",
+   "label": "SampleDepth_cm"
+  },
+  {
+   "key": "SampleWeight_kg",
+   "label": "SampleWeight_kg"
+  },
+  {
+   "key": "PL-X_mE",
+   "label": "PL-X_mE"
+  },
+  {
+   "key": "PL-Y_mN",
+   "label": "PL-Y_mN"
+  },
+  {
+   "key": "X_mE",
+   "label": "X_mE"
+  },
+  {
+   "key": "Y_mN",
+   "label": "Y_mN"
+  },
+  {
+   "key": "Z_m",
+   "label": "Z_m"
+  },
+  {
+   "key": "Datum_Zone",
+   "label": "Datum_Zone"
+  },
+  {
+   "key": "Geologist",
+   "label": "Geologist"
+  },
+  {
+   "key": "Lithology",
+   "label": "Lithology"
+  },
+  {
+   "key": "Alteration",
+   "label": "Alteration"
+  },
+  {
+   "key": "Rego-Regime",
+   "label": "Rego-Regime"
+  },
+  {
+   "key": "Rego-Type",
+   "label": "Rego-Type"
+  },
+  {
+   "key": "RegoThick_cm",
+   "label": "RegoThick_cm"
+  },
+  {
+   "key": "SoilColour",
+   "label": "SoilColour"
+  },
+  {
+   "key": "SoilType",
+   "label": "SoilType"
+  },
+  {
+   "key": "Landform",
+   "label": "Landform"
+  },
+  {
+   "key": "SlopeSteep",
+   "label": "SlopeSteep"
+  },
+  {
+   "key": "SiteDescription",
+   "label": "SiteDescription"
+  }
  ],
- "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 10, "depthMax": 60, "weightMin": 8, "weightMax": 18, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5, "zMin": 0, "zMax": 3000},
- "accuracy": {"setupWeightPct": 20, "warningWeightPct": 25, "goodFrom": 95, "fairFrom": 85},
- "qaqc": {"cycle": 100, "blankPositions": [1], "stdPositions": [35, 85], "fdupEvery": 40},
+ "limits": {
+  "maxDistance": 60,
+  "warnDistance": 25,
+  "depthMin": 10,
+  "depthMax": 60,
+  "weightMin": 8,
+  "weightMax": 18,
+  "thickMin": 5,
+  "thickMax": 200,
+  "thickStep": 5,
+  "fdupWeightTolerancePct": 20,
+  "sampleIdDigits": 7,
+  "eastingDigits": 6,
+  "northingDigits": 7,
+  "spacingTolerance": 5,
+  "zMin": 0,
+  "zMax": 3000
+ },
+ "accuracy": {
+  "setupWeightPct": 20,
+  "warningWeightPct": 25,
+  "goodFrom": 95,
+  "fairFrom": 85
+ },
+ "qaqc": {
+  "cycle": 100,
+  "blankPositions": [
+   1
+  ],
+  "stdPositions": [
+   35,
+   85
+  ],
+  "fdupEvery": 40
+ },
  "lists": {
-  "Programme": ["Soil Sampling"],
+  "Programme": [
+   "Soil Sampling"
+  ],
   "Campaign": [],
   "Priority": [],
   "Target": [],
-  "Permit Num": ["3419", "3446", "3531", "3555", "3557", "3661", "3794", "3795", "3796", "3797", "3798", "3829", "3833", "3835", "3836"],
-  "Datum_Zone": ["29N"],
-  "Geologist": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC"],
-  "Lithology": ["REG", "XC", "FAI", "APL", "FSP", "FPG", "GRA", "GRD", "GMO", "PGM", "FQP", "ASY", "GTO", "DIO", "MDL", "HBP", "IFP", "MGB", "MAF", "MBF", "IAN", "MBB", "MBS", "MBP", "FDA", "MTU", "FRA", "IAB", "FVL", "IVL", "VOC", "VOB", "VCC", "VST", "VSH", "VSL", "SCT", "SCC", "SDO", "SD", "SMD", "SQZ", "SST", "SSH", "SSL", "MAM", "SHF", "MGN", "MSH", "MAR", "SHP", "PHY", "UPX", "MSC", "BRE", "VQZ", "CONT", "NORE"],
-  "Alteration": ["AB", "BT", "CH", "CY", "EP", "FU", "HE", "KO", "LM", "MV", "SE", "SI", "TA", "GR"],
-  "Rego-Regime": ["F", "R", "E", "D", "X"],
-  "Rego-Type": ["DCAM", "DFER", "DMOT", "TSIL", "TALL", "TCLY", "TCOL", "TLAT", "TMLT", "TNLT", "TPLT", "MLAT", "TSND", "TSOL", "NSOL", "NSOT", "NSOR", "XLSP", "XUSP", "ROCK"],
-  "SoilColour": ["BG", "BK", "BRN", "BU", "CRM", "GR", "GRY", "KH", "LM", "MV", "OL", "ORG", "PK", "PU", "BFF", "RED", "TN", "WH", "YLW"],
-  "SoilType": ["C", "S", "CS", "SC", "AB"],
-  "Landform": ["HT", "SS", "GS", "AP", "VF", "FT", "SW"],
-  "SlopeSteep": ["FLT", "MOD", "STP"]
+  "Permit Num": [
+   "3419",
+   "3446",
+   "3531",
+   "3555",
+   "3557",
+   "3661",
+   "3794",
+   "3795",
+   "3796",
+   "3797",
+   "3798",
+   "3829",
+   "3833",
+   "3835",
+   "3836"
+  ],
+  "Datum_Zone": [
+   "29N"
+  ],
+  "Geologist": [
+   "MK",
+   "MB",
+   "MW",
+   "ID",
+   "AB",
+   "MV",
+   "DE",
+   "AD",
+   "AS",
+   "IM",
+   "NC"
+  ],
+  "Lithology": [
+   "REG",
+   "XC",
+   "FAI",
+   "APL",
+   "FSP",
+   "FPG",
+   "GRA",
+   "GRD",
+   "GMO",
+   "PGM",
+   "FQP",
+   "ASY",
+   "GTO",
+   "DIO",
+   "MDL",
+   "HBP",
+   "IFP",
+   "MGB",
+   "MAF",
+   "MBF",
+   "IAN",
+   "MBB",
+   "MBS",
+   "MBP",
+   "FDA",
+   "MTU",
+   "FRA",
+   "IAB",
+   "FVL",
+   "IVL",
+   "VOC",
+   "VOB",
+   "VCC",
+   "VST",
+   "VSH",
+   "VSL",
+   "SCT",
+   "SCC",
+   "SDO",
+   "SD",
+   "SMD",
+   "SQZ",
+   "SST",
+   "SSH",
+   "SSL",
+   "MAM",
+   "SHF",
+   "MGN",
+   "MSH",
+   "MAR",
+   "SHP",
+   "PHY",
+   "UPX",
+   "MSC",
+   "BRE",
+   "VQZ",
+   "CONT",
+   "NORE"
+  ],
+  "Alteration": [
+   "AB",
+   "BT",
+   "CH",
+   "CY",
+   "EP",
+   "FU",
+   "HE",
+   "KO",
+   "LM",
+   "MV",
+   "SE",
+   "SI",
+   "TA",
+   "GR"
+  ],
+  "Rego-Regime": [
+   "F",
+   "R",
+   "E",
+   "D",
+   "X"
+  ],
+  "Rego-Type": [
+   "DCAM",
+   "DFER",
+   "DMOT",
+   "TSIL",
+   "TALL",
+   "TCLY",
+   "TCOL",
+   "TLAT",
+   "TMLT",
+   "TNLT",
+   "TPLT",
+   "MLAT",
+   "TSND",
+   "TSOL",
+   "NSOL",
+   "NSOT",
+   "NSOR",
+   "XLSP",
+   "XUSP",
+   "ROCK"
+  ],
+  "SoilColour": [
+   "BG",
+   "BK",
+   "BRN",
+   "BU",
+   "CRM",
+   "GR",
+   "GRY",
+   "KH",
+   "LM",
+   "MV",
+   "OL",
+   "ORG",
+   "PK",
+   "PU",
+   "BFF",
+   "RED",
+   "TN",
+   "WH",
+   "YLW"
+  ],
+  "SoilType": [
+   "C",
+   "S",
+   "CS",
+   "SC",
+   "AB"
+  ],
+  "Landform": [
+   "HT",
+   "SS",
+   "GS",
+   "AP",
+   "VF",
+   "FT",
+   "SW"
+  ],
+  "SlopeSteep": [
+   "FLT",
+   "MOD",
+   "STP"
+  ]
  },
  "requirements": {
   "Num": "RCOORR",
@@ -159,8 +464,591 @@ DEFAULT_SETTINGS = json.loads(r"""
   "Landform": "RCBBBB",
   "SlopeSteep": "RCBBBB"
  },
- "rules": {"fileName": "default", "sheetName": "default", "fileVsData": "default", "headers": "default", "distance": "default", "required": "default", "mustBeBlank": "default", "format": "default", "codeList": "default", "consistency": "default", "duplicates": "default", "order": "default", "fdup": "default", "qaqc": "default", "range": "default", "gaps": "default", "spaces": "default", "spacing": "default"}
+ "permitBorders": {
+ "datumZone": "29N",
+ "toleranceMeters": 0,
+ "polygons": {
+  "3794": [
+   [
+    247999.997,
+    2675000.005
+   ],
+   [
+    277999.998,
+    2675000.003
+   ],
+   [
+    277999.998,
+    2660000.003
+   ],
+   [
+    250000.0,
+    2660000.0
+   ],
+   [
+    249999.998,
+    2657000.003
+   ],
+   [
+    254999.998,
+    2657000.003
+   ],
+   [
+    254999.998,
+    2652000.003
+   ],
+   [
+    247999.997,
+    2652000.005
+   ]
+  ],
+  "3795": [
+   [
+    276999.998,
+    2635000.003
+   ],
+   [
+    293999.998,
+    2635000.003
+   ],
+   [
+    293999.998,
+    2633000.003
+   ],
+   [
+    306999.998,
+    2633000.003
+   ],
+   [
+    306999.998,
+    2621000.003
+   ],
+   [
+    276999.998,
+    2621000.003
+   ]
+  ],
+  "3796": [
+   [
+    207999.998,
+    2658000.003
+   ],
+   [
+    241999.997,
+    2658000.005
+   ],
+   [
+    241999.998,
+    2675000.003
+   ],
+   [
+    247999.998,
+    2675000.003
+   ],
+   [
+    247999.998,
+    2652000.003
+   ],
+   [
+    207999.997,
+    2652000.005
+   ]
+  ],
+  "3797": [
+   [
+    195999.998,
+    2697000.003
+   ],
+   [
+    233999.998,
+    2697000.003
+   ],
+   [
+    233999.998,
+    2685000.003
+   ],
+   [
+    223999.998,
+    2685000.003
+   ],
+   [
+    223999.998,
+    2687000.003
+   ],
+   [
+    195999.998,
+    2687000.003
+   ]
+  ],
+  "3798": [
+   [
+    399999.998,
+    2526000.003
+   ],
+   [
+    410999.998,
+    2526000.003
+   ],
+   [
+    410999.998,
+    2527000.003
+   ],
+   [
+    413999.998,
+    2527000.003
+   ],
+   [
+    413999.998,
+    2530000.003
+   ],
+   [
+    414999.998,
+    2530000.003
+   ],
+   [
+    414999.998,
+    2553000.003
+   ],
+   [
+    422999.998,
+    2553000.003
+   ],
+   [
+    422999.998,
+    2515000.003
+   ],
+   [
+    399999.998,
+    2515000.003
+   ]
+  ],
+  "3835": [
+   [
+    198000.0,
+    2712000.0
+   ],
+   [
+    211000.0,
+    2712000.0
+   ],
+   [
+    211000.0,
+    2697000.0
+   ],
+   [
+    198000.0,
+    2697000.0
+   ]
+  ],
+  "3836": [
+   [
+    198000.0,
+    2742000.0
+   ],
+   [
+    213000.0,
+    2742000.0
+   ],
+   [
+    213000.0,
+    2738000.0
+   ],
+   [
+    215000.0,
+    2738000.0
+   ],
+   [
+    215000.0,
+    2736000.0
+   ],
+   [
+    216000.0,
+    2736000.0
+   ],
+   [
+    216000.0,
+    2733000.0
+   ],
+   [
+    218000.0,
+    2733000.0
+   ],
+   [
+    218000.0,
+    2730000.0
+   ],
+   [
+    198000.0,
+    2730000.0
+   ]
+  ],
+  "3833": [
+   [
+    198000.0,
+    2757000.0
+   ],
+   [
+    210000.001,
+    2757000.004
+   ],
+   [
+    210000.0,
+    2752000.0
+   ],
+   [
+    211000.0,
+    2752000.0
+   ],
+   [
+    211000.0,
+    2748000.0
+   ],
+   [
+    212000.0,
+    2748000.0
+   ],
+   [
+    212000.0,
+    2742000.0
+   ],
+   [
+    198000.0,
+    2742000.0
+   ]
+  ],
+  "3446": [
+   [
+    197000.0,
+    2786000.0
+   ],
+   [
+    200999.995,
+    2786000.003
+   ],
+   [
+    201000.0,
+    2781999.995
+   ],
+   [
+    203999.996,
+    2781999.999
+   ],
+   [
+    203999.997,
+    2770000.0
+   ],
+   [
+    210000.002,
+    2770000.004
+   ],
+   [
+    210000.001,
+    2757000.004
+   ],
+   [
+    196853.036,
+    2756957.413
+   ]
+  ],
+  "3419": [
+   [
+    364999.994,
+    2548000.008
+   ],
+   [
+    386000.003,
+    2547999.999
+   ],
+   [
+    386000.004,
+    2526000.002
+   ],
+   [
+    370999.996,
+    2526000.002
+   ],
+   [
+    371000.001,
+    2526999.997
+   ],
+   [
+    369000.0,
+    2526999.999
+   ],
+   [
+    368999.998,
+    2526000.004
+   ],
+   [
+    364999.994,
+    2526000.008
+   ]
+  ],
+  "3555": [
+   [
+    319999.998,
+    2680000.003
+   ],
+   [
+    320000.003,
+    2699999.998
+   ],
+   [
+    316999.995,
+    2700000.002
+   ],
+   [
+    317000.002,
+    2706000.002
+   ],
+   [
+    314999.999,
+    2705999.999
+   ],
+   [
+    315000.003,
+    2711000.002
+   ],
+   [
+    313999.998,
+    2711000.004
+   ],
+   [
+    313999.997,
+    2711999.997
+   ],
+   [
+    312000.0,
+    2711999.997
+   ],
+   [
+    312000.001,
+    2713000.001
+   ],
+   [
+    310999.999,
+    2713000.0
+   ],
+   [
+    311000.005,
+    2714000.0
+   ],
+   [
+    309999.997,
+    2714000.002
+   ],
+   [
+    309999.998,
+    2719999.997
+   ],
+   [
+    319000.002,
+    2720000.004
+   ],
+   [
+    319000.0,
+    2714000.001
+   ],
+   [
+    321000.002,
+    2714000.004
+   ],
+   [
+    320999.995,
+    2710000.001
+   ],
+   [
+    323999.996,
+    2710000.004
+   ],
+   [
+    323999.996,
+    2705999.998
+   ],
+   [
+    326999.999,
+    2706000.001
+   ],
+   [
+    327000.005,
+    2700000.002
+   ],
+   [
+    332000.001,
+    2699999.995
+   ],
+   [
+    332012.442,
+    2679995.394
+   ]
+  ],
+  "3557": [
+   [
+    373999.996,
+    2722000.001
+   ],
+   [
+    380000.001,
+    2721999.999
+   ],
+   [
+    379999.996,
+    2720000.003
+   ],
+   [
+    385999.995,
+    2719999.998
+   ],
+   [
+    386000.002,
+    2710000.002
+   ],
+   [
+    390000.0,
+    2709999.996
+   ],
+   [
+    390000.002,
+    2708000.0
+   ],
+   [
+    397999.997,
+    2708000.001
+   ],
+   [
+    397999.999,
+    2697000.0
+   ],
+   [
+    401000.002,
+    2697000.0
+   ],
+   [
+    400999.996,
+    2683000.003
+   ],
+   [
+    393000.0,
+    2683000.0
+   ],
+   [
+    393000.0,
+    2690000.0
+   ],
+   [
+    389000.0,
+    2690000.0
+   ],
+   [
+    389000.0,
+    2697000.0
+   ],
+   [
+    379999.999,
+    2696999.999
+   ],
+   [
+    380000.0,
+    2708999.997
+   ],
+   [
+    375999.995,
+    2708999.996
+   ],
+   [
+    375999.995,
+    2710000.005
+   ],
+   [
+    373999.995,
+    2709999.997
+   ]
+  ],
+  "3531": [
+   [
+    422999.996,
+    2640000.001
+   ],
+   [
+    439999.996,
+    2639999.999
+   ],
+   [
+    439999.998,
+    2620000.0
+   ],
+   [
+    449999.997,
+    2619999.999
+   ],
+   [
+    449999.996,
+    2615000.004
+   ],
+   [
+    422999.995,
+    2615000.004
+   ]
+  ],
+  "3502": [
+   [
+    509999.999,
+    2676000.0
+   ],
+   [
+    525000.001,
+    2676000.0
+   ],
+   [
+    525000.002,
+    2689000.004
+   ],
+   [
+    527999.999,
+    2689000.0
+   ],
+   [
+    527999.997,
+    2685999.998
+   ],
+   [
+    543000.0,
+    2685999.999
+   ],
+   [
+    543000.005,
+    2667000.004
+   ],
+   [
+    509999.997,
+    2666999.995
+   ]
+  ]
+ }
+},
+ "rules": {
+  "fileName": "default",
+  "sheetName": "default",
+  "fileVsData": "default",
+  "headers": "default",
+  "distance": "default",
+  "permitBorders": "default",
+  "required": "default",
+  "mustBeBlank": "default",
+  "format": "default",
+  "codeList": "default",
+  "consistency": "default",
+  "duplicates": "default",
+  "order": "default",
+  "fdup": "default",
+  "qaqc": "default",
+  "range": "default",
+  "gaps": "default",
+  "spaces": "default",
+  "spacing": "default"
+ }
 }
+
 """)
 S = DEFAULT_SETTINGS  # the settings in use; set by validate_workbooks()
 
@@ -169,6 +1057,7 @@ R_SHEET_NAME = "Sheet name"
 R_FILE_VS_DATA = "File name vs data inside"
 R_HEADERS = "Column headers"
 R_DISTANCE = "Planned vs actual distance"
+R_PERMIT_BORDERS = "Permit borders"
 R_REQUIRED = "Required fields"
 R_MUST_BE_BLANK = "Fields that must be blank"
 R_FORMAT = "Format / data type"
@@ -187,10 +1076,11 @@ HEADLINE_RULES = [R_FILE_NAME, R_SHEET_NAME, R_FILE_VS_DATA, R_HEADERS, R_DISTAN
 SETUP_RULES = [R_FILE_NAME, R_SHEET_NAME, R_HEADERS, R_FILE_VS_DATA]
 ALL_RULES = HEADLINE_RULES + [
     R_REQUIRED, R_MUST_BE_BLANK, R_FORMAT, R_CODE_LIST, R_CONSISTENCY, R_DUPLICATES, R_ORDER,
-    R_FDUP, R_QAQC, R_RANGE, R_GAPS, R_SPACES, R_SPACING,
+    R_FDUP, R_QAQC, R_RANGE, R_GAPS, R_SPACES, R_SPACING, R_PERMIT_BORDERS,
 ]
 
 RULE_IDS = {
+    R_PERMIT_BORDERS: "permitBorders",
     R_FILE_NAME: "fileName", R_SHEET_NAME: "sheetName", R_FILE_VS_DATA: "fileVsData", R_HEADERS: "headers",
     R_DISTANCE: "distance", R_REQUIRED: "required", R_MUST_BE_BLANK: "mustBeBlank", R_FORMAT: "format",
     R_CODE_LIST: "codeList", R_CONSISTENCY: "consistency", R_DUPLICATES: "duplicates", R_ORDER: "order",
@@ -337,6 +1227,7 @@ def load_settings(path):
     if not isinstance(raw, dict):
         return d
     s = json.loads(json.dumps(d))
+    s["permitBorders"] = normalize_permit_borders(raw.get("permitBorders"), d["permitBorders"])
     for section in ("fileName", "limits", "qaqc", "lists", "requirements", "rules"):
         if isinstance(raw.get(section), dict):
             s[section].update(raw[section])
@@ -507,6 +1398,44 @@ def read_meta(rows, header_idx):
                     if d:
                         meta["date"] = date_to_serial(int(d.group(3)), int(d.group(2)), int(d.group(1)))
     return meta
+
+
+def normalize_permit_borders(raw, fallback):
+    if not isinstance(raw, dict):
+        return fallback
+    polygons = {}
+    value = raw.get("polygons")
+    if isinstance(value, dict):
+        for permit, points in value.items():
+            if (not isinstance(points, list) or len(points) < 3 or
+                    not all(isinstance(p, list) and len(p) == 2 and
+                            all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) for n in p)
+                            for p in points)):
+                raise ValueError(f"Permit {permit} needs at least three valid metre-coordinate corners.")
+            key = re.sub(r"^PR", "", permit.strip(), flags=re.IGNORECASE)
+            if not re.fullmatch(r"[0-9]+", key) or len({tuple(p) for p in points}) < 3:
+                raise ValueError(f"Invalid permit polygon: {permit}.")
+            polygons[key] = points
+    tolerance = raw.get("toleranceMeters")
+    return {
+        "datumZone": raw["datumZone"].strip() if isinstance(raw.get("datumZone"), str) else fallback["datumZone"],
+        "toleranceMeters": max(0, tolerance) if isinstance(tolerance, (int, float)) and not isinstance(tolerance, bool) and math.isfinite(tolerance) else fallback["toleranceMeters"],
+        "polygons": fallback["polygons"] if "polygons" not in raw else polygons,
+    }
+
+
+def inside_permit(x, y, polygon, tolerance):
+    inside = False
+    for i, a in enumerate(polygon):
+        b = polygon[(i + 1) % len(polygon)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length_squared = dx * dx + dy * dy
+        t = 0 if length_squared == 0 else max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length_squared))
+        if math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= tolerance + 1e-7:
+            return True
+        if (a[1] > y) != (b[1] > y) and x < a[0] + (y - a[1]) * dx / dy:
+            inside = not inside
+    return inside
 
 
 def line_contains_traverse(line, traverse):
@@ -808,6 +1737,22 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         x = dec_col("X_mE")
         y = dec_col("Y_mN")
         z = dec_col("Z_m")
+
+        if permit is not None and ((plx is not None and ply is not None) or (x is not None and y is not None)):
+            border = S["permitBorders"]
+            polygon = border["polygons"].get(str(permit))
+            if not polygon:
+                add("Permit Num", "warning", R_PERMIT_BORDERS,
+                    f"No border polygon configured for permit PR{permit}; planned and actual positions were not checked")
+            elif not border["datumZone"] or row.text("Datum_Zone") != border["datumZone"]:
+                zone = border["datumZone"] or "an unconfirmed datum/zone"
+                add("Datum_Zone", "warning", R_PERMIT_BORDERS,
+                    f"Permit PR{permit} borders use {zone}; Datum_Zone must match before checking positions")
+            else:
+                for label, col, px, py in (("Planned", "PL-X_mE", plx, ply), ("Actual", "X_mE", x, y)):
+                    if px is not None and py is not None and not inside_permit(px, py, polygon, border["toleranceMeters"]):
+                        add(col, "error", R_PERMIT_BORDERS,
+                            f"{label} position ({fmt_num(px)}, {fmt_num(py)}) is outside permit PR{permit} border (tolerance {fmt_num(border['toleranceMeters'])} m)")
 
         priority = row.text("Priority")
         if priority != "" and not S["lists"].get("Priority") and not re.fullmatch(r"Priority ?[0-9]+", priority):

@@ -1,6 +1,7 @@
 // Field data validation engine. Pure functions: no browser or Excel library here.
 // The Python script (scripts/field_data_validation.py) mirrors these rules; change both together.
 import defaults from "./default-settings.json";
+import { insidePermit, normalizePermitBorders, type PermitBorders } from "./permit-borders";
 
 export const EXPECTED_COLUMNS = [
   "Num",
@@ -82,6 +83,7 @@ export interface Settings {
   columns: ColumnDef[];
   limits: Limits;
   accuracy: AccuracySettings;
+  permitBorders: PermitBorders;
   qaqc: { cycle: number; blankPositions: number[]; stdPositions: number[]; fdupEvery: number };
   /** allowed values by column key; an empty list means the column is not checked against a list */
   lists: Record<string, string[]>;
@@ -90,7 +92,8 @@ export interface Settings {
   /** by rule id (a key of RULES) */
   rules: Record<string, RuleMode>;
 }
-export const DEFAULT_SETTINGS = defaults as Settings;
+export const DEFAULT_SETTINGS = { ...defaults, permitBorders: normalizePermitBorders(defaults.permitBorders,
+  { datumZone: "", toleranceMeters: 0, polygons: {} }) } as Settings;
 
 export const RULES = {
   fileName: "File name standard",
@@ -98,6 +101,7 @@ export const RULES = {
   fileVsData: "File name vs data inside",
   headers: "Column headers",
   distance: "Planned vs actual distance",
+  permitBorders: "Permit borders",
   required: "Required fields",
   mustBeBlank: "Fields that must be blank",
   format: "Format / data type",
@@ -247,6 +251,7 @@ export function normalizeSettings(raw: unknown): Settings {
     headerRow: Math.max(1, Math.round(num(raw["headerRow"], d.headerRow))),
     columns,
     limits,
+    permitBorders: normalizePermitBorders(raw["permitBorders"], d.permitBorders),
     accuracy: {
       setupWeightPct: pct(accIn["setupWeightPct"], d.accuracy.setupWeightPct),
       warningWeightPct: pct(accIn["warningWeightPct"], d.accuracy.warningWeightPct),
@@ -742,6 +747,22 @@ function validateSheet(
     const x = decCol("X_mE");
     const y = decCol("Y_mN");
     const z = decCol("Z_m");
+
+    // The row's permit determines its polygon; never substitute a neighbouring permit.
+    if (permit !== null && ((plx !== null && ply !== null) || (x !== null && y !== null))) {
+      const border = settings.permitBorders;
+      const polygon = border.polygons[String(permit)];
+      if (!polygon) {
+        add(row, "Permit Num", "warning", RULES.permitBorders, `No border polygon configured for permit PR${permit}; planned and actual positions were not checked`);
+      } else if (border.datumZone === "" || row.text("Datum_Zone") !== border.datumZone) {
+        add(row, "Datum_Zone", "warning", RULES.permitBorders, `Permit PR${permit} borders use ${border.datumZone || "an unconfirmed datum/zone"}; Datum_Zone must match before checking positions`);
+      } else {
+        for (const [label, col, px, py] of [["Planned", "PL-X_mE", plx, ply], ["Actual", "X_mE", x, y]] as const) {
+          if (px !== null && py !== null && !insidePermit(px, py, polygon, border.toleranceMeters))
+            add(row, col, "error", RULES.permitBorders, `${label} position (${fmtNum(px)}, ${fmtNum(py)}) is outside permit PR${permit} border (tolerance ${fmtNum(border.toleranceMeters)} m)`);
+        }
+      }
+    }
 
     // Priority
     const priority = row.text("Priority");
