@@ -20,6 +20,9 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         <Link to="/" activeOptions={{ exact: true, includeSearch: false }} className={tab}>
           Validate
         </Link>
+        <Link to="/entry" activeOptions={{ includeSearch: false }} className={tab}>
+          Data entry
+        </Link>
         <Link to="/settings" activeOptions={{ includeSearch: false }} className={tab}>
           Settings
         </Link>
