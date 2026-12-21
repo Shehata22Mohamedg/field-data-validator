@@ -15,7 +15,7 @@ import {
 } from "@/lib/validation/engine";
 
 const DAY = dateToSerial(2026, 12, 10) ?? 0;
-const GOOD_NAME = "10122026_Field Data Capture Sheet_PR3419_MV.xlsx";
+const GOOD_NAME = "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx";
 const text = (v: string | number | null): Cell => ({ v, isDate: false });
 
 function sofRow(overrides: Partial<Record<ColumnName, Cell>> = {}): Cell[] {
@@ -90,14 +90,28 @@ describe("field data validation", () => {
     expect(result.accuracy).toBe(100);
   });
 
+  it("uses the requested default limits and file name title", () => {
+    expect(DEFAULT_SETTINGS.fileName.title).toBe("Field_Data_Capture_Sheet");
+    expect(DEFAULT_SETTINGS.limits.depthMin).toBe(10);
+    expect(DEFAULT_SETTINGS.limits.weightMax).toBe(18);
+    expect(
+      run(file({ rows: [sofRow({ SampleDepth_cm: text(10), SampleWeight_kg: text(18) })] })).result
+        .warningCount,
+    ).toBe(0);
+    expect(
+      run(file({ rows: [sofRow({ SampleDepth_cm: text(9), SampleWeight_kg: text(19) })] })).result
+        .warningCount,
+    ).toBe(2);
+  });
+
   it("flags a file name that is not the standard", () => {
     expect(
-      run(file({ name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx" })).errors(
+      run(file({ name: "10122026_Field Data Capture Sheet_PR3419_MV.xlsx" })).errors(
         RULES.fileName,
       ),
     ).toHaveLength(1);
     expect(
-      run(file({ name: "32132026_Field Data Capture Sheet_PR3419_MV.xlsx" })).errors(
+      run(file({ name: "32132026_Field_Data_Capture_Sheet_PR3419_MV.xlsx" })).errors(
         RULES.fileName,
       ),
     ).toHaveLength(1);
@@ -185,6 +199,25 @@ describe("field data validation", () => {
         .errors(RULES.mustBeBlank)
         .map((i) => i.column),
     ).toEqual(["Target"]);
+    expect(
+      run(file({ rows: [std] }))
+        .errors(RULES.required)
+        .map((i) => i.column),
+    ).toContain("Traverse_Num");
+    expect(
+      run(file({ rows: [sofRow({ SampleType: text("Blank"), Traverse_Num: text(null) })] }))
+        .errors(RULES.required)
+        .map((i) => i.column),
+    ).toContain("Traverse_Num");
+    expect(
+      run(
+        file({
+          rows: [sofRow({ SampleType: text("Cancelled"), SampleDate: text(null) })],
+        }),
+      )
+        .errors(RULES.required)
+        .map((i) => i.column),
+    ).toContain("SampleDate");
     const missing = run(file({ rows: [sofRow({ Lithology: text(null) })] }));
     expect(missing.errors(RULES.required).map((i) => i.column)).toEqual(["Lithology"]);
   });
@@ -276,7 +309,7 @@ describe("field data validation", () => {
     header[2] = "Campain";
     const { result } = run(
       file({
-        name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx",
+        name: "10122026_Field_Data_Capture_Sheet_PR3419_de.xlsx",
         sheet: "Feuil1",
         header,
         rows: [
@@ -285,7 +318,7 @@ describe("field data validation", () => {
             "Permit Num": text(3446),
             X_mE: text(365300),
             Lithology: text(null),
-            SampleDepth_cm: text(15),
+            SampleDepth_cm: text(9),
             Alteration: text("ZZ"),
             SoilType: text("CS "),
           }),
@@ -328,6 +361,7 @@ describe("field data validation", () => {
           "Campaign",
           "Priority",
           "Permit Num",
+          "Traverse_Num",
           "SampleID",
           "SampleType",
           "SampleDate",
@@ -340,7 +374,7 @@ describe("field data validation", () => {
       );
       const { result } = run(file({ rows: [std] }));
       expect(result.errorCount).toBe(0);
-      expect(result.cellsChecked).toBe(10);
+      expect(result.cellsChecked).toBe(11);
       // one wrong cell out of 33 filled cells
       const wrong = run(file({ rows: [sofRow({ Lithology: text("ZZZ") })] })).result;
       expect(wrong.cellsChecked).toBe(33);
@@ -363,7 +397,7 @@ describe("field data validation", () => {
     });
 
     it("counts a warning as a quarter of an error by default", () => {
-      const { result } = run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }));
+      const { result } = run(file({ rows: [sofRow({ SampleDepth_cm: text(9) })] }));
       expect(result.warningCount).toBe(1);
       expect(result.dataScore).toBe(99.24);
       expect(result.accuracy).toBe(99.39);
@@ -374,7 +408,7 @@ describe("field data validation", () => {
       s.accuracy.setupWeightPct = 50;
       s.accuracy.warningWeightPct = 0;
       expect(run(file({ sheet: "Feuil1" }), s).result.accuracy).toBe(87.5);
-      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), s).result.accuracy).toBe(
+      expect(run(file({ rows: [sofRow({ SampleDepth_cm: text(9) })] }), s).result.accuracy).toBe(
         100,
       );
     });
@@ -383,7 +417,7 @@ describe("field data validation", () => {
       // MV: 2 rows, 1 wrong cell of 66; DE: 1 row, 1 wrong cell of 33
       const mv = file({ rows: [sofRow({ Lithology: text("ZZZ") }), sofRow(second)] });
       const de = file({
-        name: "10122026_Field Data Capture Sheet_PR3419_DE.xlsx",
+        name: "10122026_Field_Data_Capture_Sheet_PR3419_DE.xlsx",
         rows: [sofRow({ Geologist: text("DE"), SampleID: text(1006990), Lithology: text("ZZZ") })],
       });
       const results = validateFiles([mv, de], DEFAULT_SETTINGS, DAY);
@@ -462,10 +496,10 @@ describe("field data validation", () => {
         x.rules["range"] = "error";
       });
       expect(
-        run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] }), strict).errors(RULES.range),
+        run(file({ rows: [sofRow({ SampleDepth_cm: text(9) })] }), strict).errors(RULES.range),
       ).toHaveLength(1);
       expect(
-        run(file({ rows: [sofRow({ SampleDepth_cm: text(15) })] })).errors(RULES.range),
+        run(file({ rows: [sofRow({ SampleDepth_cm: text(9) })] })).errors(RULES.range),
       ).toHaveLength(0);
     });
   });

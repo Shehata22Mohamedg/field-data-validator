@@ -1,7 +1,7 @@
 {
  "version": 1,
  "fileName": {
-  "title": "Field Data Capture Sheet",
+  "title": "Field_Data_Capture_Sheet",
   "permitPrefix": "PR"
  },
  "sheetName": "Field",
@@ -143,10 +143,10 @@
  "limits": {
   "maxDistance": 60,
   "warnDistance": 25,
-  "depthMin": 20,
+  "depthMin": 10,
   "depthMax": 60,
   "weightMin": 8,
-  "weightMax": 50,
+  "weightMax": 18,
   "thickMin": 5,
   "thickMax": 200,
   "thickStep": 5,
@@ -370,13 +370,13 @@
   "Priority": "RRRRRR",
   "Permit Num": "RRRRRR",
   "Target": "RRBBRR",
-  "Traverse_Num": "RCBBRR",
+  "Traverse_Num": "RCRRRR",
   "Field Sequence": "RCBBRR",
   "Point": "RCBBRR",
   "SiteID": "RCBBRR",
   "GPS_Point": "RCBBBO",
   "SampleID": "RRRRBB",
-  "SampleDate": "RCRROR",
+  "SampleDate": "RCRRRR",
   "Geologist": "RCRROR",
   "SampleDepth_cm": "RRBBBB",
   "SampleWeight_kg": "RRBBBB",

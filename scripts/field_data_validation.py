@@ -54,7 +54,7 @@ PROJECT_CODES = []
 # Max rows to scan when searching for NUM and PROGRAMME headers
 MAX_HEADER_SCAN_ROWS = 20
 
-# Matches e.g.: 16122026_Field Data Capture Sheet_PR3796_DE.xlsx
+# Matches e.g.: 16122026_Field_Data_Capture_Sheet_PR3796_DE.xlsx
 DAILY_FILE_PATTERN = re.compile(
     r"^(?P<date>\d{8})[_\s-]+FIELD[_\s]+DATA[_\s]+CAPTURE[_\s]+SHEET(?:[_\s-]+(?P<rest>.+?))?\.xlsx$",
     re.IGNORECASE,
@@ -68,7 +68,7 @@ DAILY_FILE_PATTERN = re.compile(
 DEFAULT_SETTINGS = json.loads(r"""
 {
  "version": 1,
- "fileName": {"title": "Field Data Capture Sheet", "permitPrefix": "PR"},
+ "fileName": {"title": "Field_Data_Capture_Sheet", "permitPrefix": "PR"},
  "sheetName": "Field",
  "headerRow": 6,
  "columns": [
@@ -106,7 +106,7 @@ DEFAULT_SETTINGS = json.loads(r"""
   {"key": "SlopeSteep", "label": "SlopeSteep"},
   {"key": "SiteDescription", "label": "SiteDescription"}
  ],
- "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 20, "depthMax": 60, "weightMin": 8, "weightMax": 50, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5, "zMin": 0, "zMax": 3000},
+ "limits": {"maxDistance": 60, "warnDistance": 25, "depthMin": 10, "depthMax": 60, "weightMin": 8, "weightMax": 18, "thickMin": 5, "thickMax": 200, "thickStep": 5, "fdupWeightTolerancePct": 20, "sampleIdDigits": 7, "eastingDigits": 6, "northingDigits": 7, "spacingTolerance": 5, "zMin": 0, "zMax": 3000},
  "accuracy": {"setupWeightPct": 20, "warningWeightPct": 25, "goodFrom": 95, "fairFrom": 85},
  "qaqc": {"cycle": 100, "blankPositions": [1], "stdPositions": [35, 85], "fdupEvery": 40},
  "lists": {
@@ -133,13 +133,13 @@ DEFAULT_SETTINGS = json.loads(r"""
   "Priority": "RRRRRR",
   "Permit Num": "RRRRRR",
   "Target": "RRBBRR",
-  "Traverse_Num": "RCBBRR",
+  "Traverse_Num": "RCRRRR",
   "Field Sequence": "RCBBRR",
   "Point": "RCBBRR",
   "SiteID": "RCBBRR",
   "GPS_Point": "RCBBBO",
   "SampleID": "RRRRBB",
-  "SampleDate": "RCRROR",
+  "SampleDate": "RCRRRR",
   "Geologist": "RCRROR",
   "SampleDepth_cm": "RRBBBB",
   "SampleWeight_kg": "RRBBBB",
@@ -225,7 +225,7 @@ def normalize(text):
 def parse_daily_filename(filename):
     """
     Extract date, project code, and suffix from filenames like:
-    16122026_Field Data Capture Sheet_PR3796_DE.xlsx
+    16122026_Field_Data_Capture_Sheet_PR3796_DE.xlsx
     Returns a dict if matched, otherwise None.
     """
     match = DAILY_FILE_PATTERN.match(filename)

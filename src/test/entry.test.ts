@@ -68,7 +68,7 @@ function sheet(rows: EntryRow[], header: EntryRow = {}): EntrySheet {
 describe("data entry sheet", () => {
   it("names the file by the standard from the header: date, permit and geologist", () => {
     expect(sheetFileName(sheet([sof()]), S)).toEqual({
-      name: "10122026_Field Data Capture Sheet_PR3419_MV.xlsx",
+      name: "10122026_Field_Data_Capture_Sheet_PR3419_MV.xlsx",
       complete: true,
       missing: [],
     });
