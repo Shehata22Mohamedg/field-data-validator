@@ -509,6 +509,25 @@ def read_meta(rows, header_idx):
     return meta
 
 
+def line_contains_traverse(line, traverse):
+    """Match explicit traverses or inclusive numeric ranges with the same prefix."""
+    if any(part.strip() == traverse for part in re.split(r"[/,;]+", line)):
+        return True
+    target = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]*?)(\d+)", traverse)
+    if not target:
+        return False
+    ranges = re.finditer(
+        r"(?:^|[\s,;/])([A-Za-z][A-Za-z0-9_-]*?)(\d+)\s*,?\s*(?:to|[-–—])\s*"
+        r"([A-Za-z][A-Za-z0-9_-]*?)(\d+)(?=$|[\s,;/])", line, re.IGNORECASE)
+    for match in ranges:
+        if match[1] != match[3] or target[1] != match[1]:
+            continue
+        start, end, value = int(match[2]), int(match[4]), int(target[2])
+        if min(start, end) <= value <= max(start, end):
+            return True
+    return False
+
+
 def most_common(values):
     counts = {}
     best, best_n = "", 0
@@ -1022,7 +1041,6 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
         t = row.text("Traverse_Num")
         if t != "":
             by_traverse.setdefault(t, []).append(row)
-    line_list = [s.strip() for s in re.split(r"[/,;]+", meta["line"]) if s.strip() != ""] if meta["line"] else []
     for traverse, members in by_traverse.items():
         for col in ("Priority", "Permit Num"):
             mode = most_common([r.text(col) for r in members])
@@ -1031,7 +1049,7 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today):
                 if v != "" and v != mode:
                     row.add(col, "error", R_CONSISTENCY,
                             f"{col} “{v}” differs from the rest of traverse {traverse} (“{mode}”)")
-        if line_list and traverse not in line_list:
+        if meta["line"].strip() and not line_contains_traverse(meta["line"], traverse):
             file_issue("warning", R_FILE_VS_DATA,
                        f"Traverse {traverse} is in the data but not in the sheet header line (“{meta['line']}”)", traverse)
         stations = []

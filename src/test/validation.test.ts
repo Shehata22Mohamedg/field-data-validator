@@ -149,6 +149,42 @@ describe("field data validation", () => {
     expect(errors(RULES.headers)[0]?.message).toContain("row 7");
   });
 
+  describe("sheet header traverse ranges", () => {
+    const cases: [string, string, boolean][] = [
+      ...Array.from({ length: 7 }, (_, i): [string, string, boolean] =>
+        ["REC_T012, to REC_T018", `REC_T${String(i + 12).padStart(3, "0")}`, true]),
+      ["REC_T012, to REC_T018", "REC_T011", false],
+      ["REC_T012, to REC_T018", "REC_T019", false],
+      ["REC_T012, to REC_T018", "INFL_T014", false],
+      ["REC_T012 to REC_T018", "REC_T014", true],
+      ["REC_T012–REC_T018", "REC_T014", true],
+      ["REC_T012-REC_T018", "REC_T014", true],
+      ["REC_T018 TO REC_T012", "REC_T014", true],
+      ["REC_T012; REC_T014 / REC_T018", "REC_T014", true],
+      ["REC_T012, REC_T018", "REC_T014", false],
+      ["REC_T012 to INFL_T018", "REC_T014", false],
+      ["REC_T012 to REC_T018; REC_T030 to REC_T032", "REC_T031", true],
+      ["", "REC_T014", true],
+    ];
+    const fixture = (line: string, traverse: string) => {
+      const f = file({ rows: [sofRow({ Traverse_Num: text(traverse), SiteID: text(`${traverse}-532`) })] });
+      const sheet = f.sheets[0];
+      if (!sheet) throw new Error("no sheet");
+      sheet.rows[4] = [text(`Line: ${line}`)];
+      return f;
+    };
+    const messages = (f: FileInput) => run(f).result.fileIssues
+      .filter((issue) => issue.rule === RULES.fileVsData).map((issue) => issue.message);
+
+    it.each(cases)("checks header %s against %s (included: %s)", (line, traverse, included) => {
+      expect(messages(fixture(line, traverse))).toEqual(included ? [] : [
+        `Traverse ${traverse} is in the data but not in the sheet header line (“${line}”)`,
+      ]);
+    });
+
+
+  });
+
   it("requires the exact column names in the exact order", () => {
     const renamed = [...EXPECTED_COLUMNS] as string[];
     renamed[2] = "Campain";

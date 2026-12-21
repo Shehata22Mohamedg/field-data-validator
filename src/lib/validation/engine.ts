@@ -408,6 +408,22 @@ function readMeta(sheet: SheetInput, headerIdx: number): SheetMeta {
   return meta;
 }
 
+/** Match explicit traverses or inclusive numeric ranges with the same prefix. */
+function lineContainsTraverse(line: string, traverse: string): boolean {
+  if (line.split(/[/,;]+/).some((part) => part.trim() === traverse)) return true;
+  const target = /^([A-Za-z][A-Za-z0-9_-]*?)(\d+)$/.exec(traverse);
+  if (!target) return false;
+  const ranges = /(?:^|[\s,;/])([A-Za-z][A-Za-z0-9_-]*?)(\d+)\s*,?\s*(?:to|[-–—])\s*([A-Za-z][A-Za-z0-9_-]*?)(\d+)(?=$|[\s,;/])/gi;
+  for (const match of line.matchAll(ranges)) {
+    if (match[1] !== match[3] || target[1] !== match[1]) continue;
+    const start = Number(match[2]);
+    const end = Number(match[4]);
+    const value = Number(target[2]);
+    if (value >= Math.min(start, end) && value <= Math.max(start, end)) return true;
+  }
+  return false;
+}
+
 interface Draft {
   result: SheetResult;
   /** sampleId -> row results, for the cross-file duplicate check */
@@ -957,7 +973,6 @@ function validateSheet(
     const t = row.text("Traverse_Num");
     if (t !== "") byTraverse.set(t, [...(byTraverse.get(t) ?? []), row]);
   }
-  const lineList = meta.line === "" ? [] : meta.line.split(/[/,;]+/).map((s) => s.trim()).filter((s) => s !== "");
   for (const [traverse, list] of byTraverse) {
     for (const col of ["Priority", "Permit Num"] as const) {
       const mode = mostCommon(list.map((r) => r.text(col)));
@@ -967,7 +982,7 @@ function validateSheet(
           add(row, col, "error", RULES.consistency, `${col} “${v}” differs from the rest of traverse ${traverse} (“${mode}”)`);
       }
     }
-    if (lineList.length > 0 && !lineList.includes(traverse))
+    if (meta.line.trim() !== "" && !lineContainsTraverse(meta.line, traverse))
       fileIssue("warning", RULES.fileVsData, `Traverse ${traverse} is in the data but not in the sheet header line (“${meta.line}”)`, traverse);
     // planned spacing
     const stations = list
