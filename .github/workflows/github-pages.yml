@@ -38,18 +38,23 @@ jobs:
           VITE_APP_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
       - name: Assemble and verify website
         run: |
-          cp dist/client/sw.js .output/public/sw.js
-          cp dist/client/workbox-*.js .output/public/
-          test -s .output/public/index.html
-          test -s .output/public/entry/index.html
-          test -s .output/public/settings/index.html
-          test -s .output/public/sieving/index.html
-          test -s dist/client/sw.js
-          touch .output/public/.nojekyll
+          # the build writes the pages to .output/public or dist/client depending on the host
+          SITE=.output/public
+          test -s "$SITE/index.html" || SITE=dist/client
+          mkdir -p _site
+          cp -R "$SITE"/. _site/
+          cp dist/client/sw.js dist/client/workbox-*.js _site/
+          test -s _site/index.html
+          test -s _site/entry/index.html
+          test -s _site/settings/index.html
+          test -s _site/sieving/index.html
+          test -s _site/validation_settings.json
+          test -s _site/sw.js
+          touch _site/.nojekyll
       - name: Upload website only
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .output/public
+          path: _site
 
   deploy:
     environment:

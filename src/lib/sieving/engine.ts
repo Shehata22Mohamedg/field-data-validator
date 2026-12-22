@@ -456,7 +456,8 @@ export function validateSieving(
           mostPermit,
         );
       // a name of three or more words may also be shortened to its first and last initials (JKN or JN)
-      const derived = initials(mostGeo);
+      // a sheet that already holds the initials (MK) is compared as written
+      const derived = /^[A-Z]{2,4}$/.test(mostGeo) ? mostGeo : initials(mostGeo);
       if (
         parsed.initials &&
         derived &&
@@ -466,7 +467,7 @@ export function validateSieving(
         fi(
           "error",
           RULES.fileVsData,
-          `File name says initials ${parsed.initials}, the sheet says ${mostGeo} (initials ${initials(mostGeo)})`,
+          `File name says initials ${parsed.initials}, the sheet says ${mostGeo} (initials ${derived})`,
           mostGeo,
         );
       if (parsed.date !== null && mostDate && formatSerial(parsed.date) !== mostDate)

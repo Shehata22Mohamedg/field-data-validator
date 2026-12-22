@@ -41,8 +41,7 @@ The rules live twice and must stay identical: `src/lib/validation/engine.ts` and
 ## Publish on GitHub Pages
 
 The workflow `.github/workflows/github-pages.yml` builds the actual app, renders all public screens
-as static HTML in `.output/public`, adds the service worker generated in `dist/client`, and uploads
-**only `.output/public`**. It replaces the Jekyll workflow that published the README. The repository
+as static HTML, gathers them with the service worker in `_site`, and uploads **only `_site`**. It replaces the Jekyll workflow that published the README. The repository
 path is detected automatically using GitHub Pages metadata; no keys or paid AI service are required
 for the app's on-device voice notes.
 
@@ -78,8 +77,8 @@ GITHUB_PAGES=true VITE_APP_BASE_PATH=/field-data/ bun run build
 ```
 
 The output must contain `index.html`, `entry/index.html`, `sieving/index.html`, and `settings/index.html` under
-`.output/public`, and `sw.js` under `dist/client`. The workflow copies the service worker into the
-Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
+`.output/public` or `dist/client`, and `sw.js` under `dist/client`. The workflow copies whichever
+folder holds the pages, plus the service worker, into the Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
 
 ## Settings file and password
 
@@ -102,7 +101,7 @@ edits in the app; anyone allowed to commit to the repository can still change th
 ## Sieving validation
 
 Upload daily tracking workbooks under Sieving validation. The rules mirror the supplied
-`scripts/sieving-validation.py`, including the sheet name, row 7 headers and aliases, mandatory
+`scripts/sieving-validation.py`, including the sheet name, row 6 headers and aliases, mandatory
 fields, permit and personnel lists, duration and weight ranges, real Excel dates, sample ID
 sequence gaps, duplicates within and across files, and file/data consistency. A workbook's
 Look Up lists override supplied lists. QAQC insertion checks are disabled in the supplied defaults.

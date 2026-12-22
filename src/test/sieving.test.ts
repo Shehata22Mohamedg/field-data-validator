@@ -18,7 +18,7 @@ function fixture(
     Sample_Type: "SOF",
     Sieved_Status: "Yes",
     Technician: "Abdellahi",
-    Field_Geologist: "Moctar Keïta",
+    Field_Geologist: "MK",
     Sieving_Duration: 30,
     XRF_Weight: 50,
     Sample_Weight_g: 150,
@@ -31,7 +31,7 @@ function fixture(
       {
         name: SIEVING_SETTINGS.sheetName,
         rows: [
-          ...Array.from({ length: 6 }, () => []),
+          ...Array.from({ length: 5 }, () => []),
           SIEVING_SETTINGS.columns.map((c) => cell(c.label)),
           SIEVING_SETTINGS.columns.map((c) =>
             cell(values[c.key] ?? null, c.key === "Date" && typeof values[c.key] === "number"),
@@ -83,15 +83,15 @@ describe("Sieving rules from the supplied desktop script", () => {
   });
   it("accepts header aliases", () => {
     const f = fixture();
-    f.sheets[0]!.rows[6]![4] = cell("Responsible Technician");
+    f.sheets[0]!.rows[5]![4] = cell("Responsible Technician");
     expect(validate(f).errorCount).toBe(0);
   });
   it("warns on sample ID gaps and rejects duplicates", () => {
     const f = fixture();
-    const next = fixture({ SampleID: 1000003 }).sheets[0]!.rows[7]!;
+    const next = fixture({ SampleID: 1000003 }).sheets[0]!.rows[6]!;
     f.sheets[0]!.rows.push(next, next);
     expect(messages(f)).toContain("SampleID jumps from 1000001 to 1000003; explain the gap");
-    expect(messages(f)).toContain("SampleID 1000003 already used in row 9");
+    expect(messages(f)).toContain("SampleID 1000003 already used in row 8");
   });
   it("cross-file duplicates affect both occurrences", () => {
     const r = validateSieving(
@@ -103,11 +103,11 @@ describe("Sieving rules from the supplied desktop script", () => {
   it("checks differing geologists and dates", () => {
     const f = fixture();
     f.sheets[0]!.rows.push(
-      fixture({ Field_Geologist: "Med Vall", Date: date - 1, SampleID: 1000002 }).sheets[0]!
-        .rows[7]!,
+      fixture({ Field_Geologist: "MV", Date: date - 1, SampleID: 1000002 }).sheets[0]!
+        .rows[6]!,
     );
     expect(messages(f)).toContain(
-      "Field Geologist “Med Vall” differs from the rest of the sheet (“Moctar Keïta”)",
+      "Field Geologist “MV” differs from the rest of the sheet (“MK”)",
     );
     expect(messages(f)).toContain(
       "Date 21/12/2026 differs from the rest of the sheet (22/12/2026)",
@@ -118,7 +118,7 @@ describe("Sieving rules from the supplied desktop script", () => {
     f.sheets[0]!.name = "Wrong";
     f.sheets[0]!.rows.shift();
     expect(validate(f).fileIssues.map((i) => i.message)).toContain(
-      "Column names are in row 6; they must be in row 7",
+      "Column names are in row 5; they must be in row 6",
     );
   });
   it("rejects no-data workbooks", () => {
@@ -187,16 +187,33 @@ describe("Sieving rules from the supplied desktop script", () => {
       SIEVING_SETTINGS,
     );
   });
-  it("Jonathan KOMLA NYADZI is a geologist and files may carry JN or JKN", () => {
-    const geo = { Field_Geologist: "Jonathan KOMLA NYADZI" };
-    for (const who of ["JN", "JKN"])
-      expect(
-        validate(fixture(geo, `22122026_Sieving_Tracking_Sheet_PR3419_${who}.xlsx`)).errorCount,
-      ).toBe(0);
+  it("geologists are listed by initials and the file name must carry the same initials", () => {
+    expect(SIEVING_SETTINGS.headerRow).toBe(6);
+    expect(SIEVING_SETTINGS.lists["Field_Geologist"]).toContain("JN");
+    const geo = { Field_Geologist: "JN" };
+    expect(
+      validate(fixture(geo, "22122026_Sieving_Tracking_Sheet_PR3419_JN.xlsx")).errorCount,
+    ).toBe(0);
     expect(
       validate(fixture(geo, "22122026_Sieving_Tracking_Sheet_PR3419_MK.xlsx")).fileIssues.map(
         (i) => i.message,
       ),
-    ).toEqual(["File name says initials MK, the sheet says Jonathan KOMLA NYADZI (initials JKN)"]);
+    ).toEqual(["File name says initials MK, the sheet says JN (initials JN)"]);
+  });
+  it("a list of full names still accepts all initials or first and last (JKN or JN)", () => {
+    const named = normalizeSievingSettings({
+      lists: { Field_Geologist: ["Jonathan KOMLA NYADZI"] },
+    });
+    const geo = { Field_Geologist: "Jonathan KOMLA NYADZI" };
+    const run = (who: string) =>
+      validateSieving(
+        [fixture(geo, `22122026_Sieving_Tracking_Sheet_PR3419_${who}.xlsx`)],
+        date,
+        named,
+      )[0]!;
+    for (const who of ["JN", "JKN"]) expect(run(who).errorCount).toBe(0);
+    expect(run("MK").fileIssues.map((i) => i.message)).toEqual([
+      "File name says initials MK, the sheet says Jonathan KOMLA NYADZI (initials JKN)",
+    ]);
   });
 });

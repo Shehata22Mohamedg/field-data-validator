@@ -91,7 +91,7 @@ DEFAULT_SETTINGS = {
     "fileName": {"title": "Sieving_Tracking_Sheet", "permitPrefix": "PR"},
     "sheetName": "Sieving Tracking Sheet",
     "lookupSheetName": "Look Up",
-    "headerRow": 7,
+    "headerRow": 6,
     "columns": [
         {"key": "Permit",          "label": "Permit"},
         {"key": "SampleID",        "label": "SampleID"},
@@ -126,10 +126,7 @@ DEFAULT_SETTINGS = {
             "Demba", "Hicham",
         ],
         "Field_Geologist": [
-            "Moctar Keïta", "Mohamed Elbehairy", "Mawa El Aghib",
-            "Isselkou Djiedje", "Abdoulay Ba", "Med Vall", "Dahane",
-            "Alassane Dembele", "Ahmed Youssouf", "Sid'ahmed Diya",
-            "Jonathan KOMLA NYADZI",
+            "MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC", "JN",
         ],
         "Permit": [
             "3446", "3833", "3829", "3557", "3531", "3836", "3835",
@@ -734,7 +731,8 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today, lo
     data_geos = [r.text("Field_Geologist") for r in rows if r.text("Field_Geologist")]
     most_geo = most_common(data_geos)
     if parsed["initials"] and most_geo:
-        derived = derive_initials(most_geo)
+        # a sheet that already holds the initials (MK) is compared as written
+        derived = most_geo if re.fullmatch(r"[A-Z]{2,4}", most_geo) else derive_initials(most_geo)
         # a name of three or more words may also be shortened to its first and last initials (JKN or JN)
         if derived and parsed["initials"] not in (derived, derived[0] + derived[-1]):
             file_issue(
