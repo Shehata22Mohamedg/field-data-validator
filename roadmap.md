@@ -11,3 +11,8 @@
 
 - [x] Match Sieving validation to the Field validation design, controls and review tables.
 - [x] Make sieving settings customizable in Settings and in the shared settings file; apply the new standard defaults (Target required, underscore sieving file name, JN).
+
+- [ ] Add secure online sign-in and administrator/editor authorization for shared settings.
+- [ ] Store one shared field and sieving settings version in Lovable Cloud, with editor-only writes.
+- [ ] Auto-save authorized changes, synchronize other devices, and retain an offline settings cache.
+- [ ] Verify shared saving, access permissions, offline fallback, and the GitHub Pages build.
