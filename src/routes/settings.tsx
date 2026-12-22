@@ -205,21 +205,24 @@ function SettingsPage() {
   return (
     <div className="min-h-screen">
       <AppHeader>
-        <Button variant="secondary" disabled={!unlocked} onClick={() => importRef.current?.click()}>
-          <Upload /> Load settings file
-        </Button>
-        <Button variant="secondary" onClick={exportFile}>
-          <Download /> Download settings file
-        </Button>
-        <input
-          ref={importRef}
-          type="file"
-          accept=".json,application/json"
-          className="sr-only"
-          disabled={!unlocked}
-          aria-label="Choose a settings file"
-          onChange={(e) => void importFile(e.target.files)}
-        />
+        {unlocked && (
+          <>
+            <Button variant="secondary" onClick={() => importRef.current?.click()}>
+              <Upload /> Load settings file
+            </Button>
+            <Button variant="secondary" onClick={exportFile}>
+              <Download /> Download settings file
+            </Button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              aria-label="Choose a settings file"
+              onChange={(e) => void importFile(e.target.files)}
+            />
+          </>
+        )}
       </AppHeader>
 
       <main className="mx-auto max-w-[1500px] px-6 py-8">

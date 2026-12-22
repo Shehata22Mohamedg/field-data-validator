@@ -34,15 +34,12 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold">Settings are {unlocked ? "unlocked" : "read-only"}</h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Everyone can read the settings. Changing them needs the one settings password, which
-            cannot be created or changed in the app.
-            {!hasPassword &&
-              fileStatus !== "loading" &&
-              " The settings file has no password yet, so the settings cannot be changed."}
-            {fileStatus === "offline" &&
-              " The site’s settings file cannot be reached, so the last copy kept on this device is in use."}
-          </p>
+          {fileStatus === "offline" && (
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+              The site’s settings file cannot be reached, so the last copy kept on this device is in
+              use.
+            </p>
+          )}
         </div>
         {unlocked && (
           <Button variant="outline" onClick={lockSettings}>
