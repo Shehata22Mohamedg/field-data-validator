@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ValidationProvider } from "../components/validation-store";
+import { SettingsAuthProvider, useSettingsAuth } from "../components/settings-auth";
 import { Toaster } from "../components/ui/sonner";
 import { registerOfflineSupport } from "../lib/register-sw";
 import { appPath } from "../lib/app-path";
@@ -87,9 +88,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#1f4a33" },
       { title: "Field Data Validator" },
-      { name: "description", content: "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks." },
+      {
+        name: "description",
+        content:
+          "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks.",
+      },
       { property: "og:title", content: "Field Data Validator" },
-      { property: "og:description", content: "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks." },
+      {
+        property: "og:description",
+        content:
+          "Validate daily Field Data Capture sheets: file name, headers, coordinates and row-by-row checks.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -138,10 +147,19 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <ValidationProvider>
-        <Outlet />
-        <Toaster position="top-center" richColors />
-      </ValidationProvider>
+      <SettingsAuthProvider>
+        <SettingsValidation />
+      </SettingsAuthProvider>
     </QueryClientProvider>
+  );
+}
+
+function SettingsValidation() {
+  const { user, canEdit } = useSettingsAuth();
+  return (
+    <ValidationProvider editor={user ? { userId: user.id, canEdit } : null}>
+      <Outlet />
+      <Toaster position="top-center" richColors />
+    </ValidationProvider>
   );
 }

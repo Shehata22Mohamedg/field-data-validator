@@ -203,6 +203,17 @@ export function ValidationProvider({
     setSaveRevision(revisionRef.current);
   }, []);
 
+  // Signing out or losing permission must not carry an unsent edit into another account.
+  useEffect(() => {
+    if (editor?.canEdit) return;
+    if (dirtyRef.current) {
+      dirtyRef.current = false;
+      revisionRef.current += 1;
+      setSaveRevision(0);
+      void refreshShared();
+    }
+  }, [editor?.canEdit, editor?.userId, refreshShared]);
+
   // Serialize writes so a slower older request can never overwrite a newer edit.
   useEffect(() => {
     if (!saveRevision || !editor?.canEdit || !editor.userId) return;
@@ -270,10 +281,12 @@ export function ValidationProvider({
     () => ({
       settings,
       setSettings: (next) => {
+        if (!editor?.canEdit) return;
         setSettingsState(next);
         markChanged();
       },
       update: (change) => {
+        if (!editor?.canEdit) return;
         const draft = structuredClone(settings);
         change(draft);
         setSettingsState(draft);
@@ -282,10 +295,12 @@ export function ValidationProvider({
       isDefault: JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS),
       sieving,
       setSieving: (next) => {
+        if (!editor?.canEdit) return;
         setSievingState(next);
         markChanged();
       },
       updateSieving: (change) => {
+        if (!editor?.canEdit) return;
         const draft = structuredClone(sieving);
         change(draft);
         setSievingState(draft);

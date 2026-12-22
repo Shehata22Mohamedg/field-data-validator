@@ -49,4 +49,27 @@ describe("shared settings synchronization", () => {
     );
     await waitFor(() => expect(result.current.sharedStatus).toBe("saved"));
   });
+
+  it.each([null, { userId: "unapproved-user", canEdit: false }])(
+    "does not change or save settings for an unapproved user (%j)",
+    async (editor) => {
+      const { result } = renderHook(() => useValidation(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <ValidationProvider editor={editor}>{children}</ValidationProvider>
+        ),
+      });
+      await waitFor(() => expect(result.current.sharedStatus).toBe("ready"));
+      const before = result.current.settings;
+      const beforeSieving = result.current.sieving;
+      act(() => {
+        result.current.update((draft) => void (draft.sheetName = "Not allowed"));
+        result.current.setSettings({ ...before, sheetName: "Not allowed" });
+        result.current.updateSieving((draft) => void (draft.sheetName = "Not allowed"));
+        result.current.setSieving({ ...beforeSieving, sheetName: "Not allowed" });
+      });
+      expect(result.current.settings).toBe(before);
+      expect(result.current.sieving).toBe(beforeSieving);
+      expect(shared.save).not.toHaveBeenCalled();
+    },
+  );
 });

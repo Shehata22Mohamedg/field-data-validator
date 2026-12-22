@@ -81,14 +81,19 @@ The output must contain `index.html`, `entry/index.html`, `sieving/index.html`, 
 `.output/public`, and `sw.js` under `dist/client`. The workflow copies the service worker into the
 Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
 
-## Settings editing lock
+## Shared settings and editor sign-in
 
-Settings are visible but read-only until unlocked. On each device, open Settings, create and
-confirm an editing password, then unlock to change values, import settings or reset defaults.
-Download remains available while locked. Leaving Settings or refreshing locks editing again.
-The password verifier is kept only on that device; settings still persist only through exported
-settings files. This is a casual-editing deterrent, not authentication: it does not hide content
-or stop someone with browser tools. It does not distribute one password across devices.
+Settings are publicly visible but read-only unless the signed-in email account has an approved
+administrator or settings-editor role. Open Settings to sign in or create an account; new accounts
+must confirm their email and do not automatically receive editing permission. No user profiles are stored.
+The first administrator still needs a real email address and an existing confirmed account before
+administrator access can be granted. The earlier device-only password lock no longer controls editing.
+
+Approved changes to both settings sets save automatically to Lovable Cloud. The Settings screen shows
+the saving result and offers retry when sharing fails. Other devices receive the shared settings;
+offline validation uses the cached copy on the device, while editing requires verified online access.
+Download remains available to everyone; transfer `validation_settings.json` to the desktop scripts.
+Uploaded workbooks and data-entry drafts stay on the device and are never saved to Cloud.
 
 ## Sieving validation
 
