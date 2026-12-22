@@ -1198,5 +1198,9 @@
    "consistency": "default",
    "qaqc": "default"
   }
+ },
+ "lock": {
+  "salt": "a9e62481000be0c8229dd7d3a9c5cb6b",
+  "digest": "49870020189a28b2892eea3aade7fad69dc38cf892cc2d0d7eada1bee48764dc"
  }
 }
