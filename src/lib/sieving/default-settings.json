@@ -6,7 +6,7 @@
   },
   "sheetName": "Sieving Tracking Sheet",
   "lookupSheetName": "Look Up",
-  "headerRow": 7,
+  "headerRow": 6,
   "columns": [
     {
       "key": "Permit",
@@ -66,45 +66,16 @@
     }
   ],
   "aliases": {
-    "Responisble Technician": [
-      "Responsible Technician",
-      "Responsible Tech",
-      "Technician"
-    ],
-    "Sieved Status (Yes/No)": [
-      "Sieved Status",
-      "Sieved"
-    ],
-    "Sample Weight (g)": [
-      "Sample Weight",
-      "Sample Weight g",
-      "Sample Weight(g)"
-    ],
-    "Sample Type": [
-      "SampleType",
-      "Sample_Type"
-    ],
-    "SOF Box Number": [
-      "SOF Box No",
-      "SOF BoxNo"
-    ],
-    "XRF Box Number": [
-      "XRF Box No",
-      "XRF BoxNo"
-    ]
+    "Responisble Technician": ["Responsible Technician", "Responsible Tech", "Technician"],
+    "Sieved Status (Yes/No)": ["Sieved Status", "Sieved"],
+    "Sample Weight (g)": ["Sample Weight", "Sample Weight g", "Sample Weight(g)"],
+    "Sample Type": ["SampleType", "Sample_Type"],
+    "SOF Box Number": ["SOF Box No", "SOF BoxNo"],
+    "XRF Box Number": ["XRF Box No", "XRF BoxNo"]
   },
   "lists": {
-    "Sample_Type": [
-      "SOF",
-      "SOC",
-      "STD",
-      "BLK",
-      "DUP"
-    ],
-    "Sieved_Status": [
-      "Yes",
-      "No"
-    ],
+    "Sample_Type": ["SOF", "SOC", "STD", "BLK", "DUP"],
+    "Sieved_Status": ["Yes", "No"],
     "Technician": [
       "Abdellahi",
       "Fadel",
@@ -127,19 +98,7 @@
       "Demba",
       "Hicham"
     ],
-    "Field_Geologist": [
-      "Moctar Keïta",
-      "Mohamed Elbehairy",
-      "Mawa El Aghib",
-      "Isselkou Djiedje",
-      "Abdoulay Ba",
-      "Med Vall",
-      "Dahane",
-      "Alassane Dembele",
-      "Ahmed Youssouf",
-      "Sid'ahmed Diya",
-      "Jonathan KOMLA NYADZI"
-    ],
+    "Field_Geologist": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC", "JN"],
     "Permit": [
       "3446",
       "3833",
@@ -187,13 +146,8 @@
   "qaqc": {
     "enabled": false,
     "cycle": 100,
-    "blankPositions": [
-      1
-    ],
-    "stdPositions": [
-      35,
-      85
-    ],
+    "blankPositions": [1],
+    "stdPositions": [35, 85],
     "fdupEvery": 40
   },
   "accuracy": {
