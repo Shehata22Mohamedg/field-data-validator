@@ -1,1206 +1,703 @@
 {
- "version": 1,
- "fileName": {
-  "title": "Field_Data_Capture_Sheet",
-  "permitPrefix": "PR"
- },
- "sheetName": "Field",
- "headerRow": 6,
- "columns": [
-  {
-   "key": "Num",
-   "label": "Num"
-  },
-  {
-   "key": "Programme",
-   "label": "Programme"
-  },
-  {
-   "key": "Campaign",
-   "label": "Campaign"
-  },
-  {
-   "key": "Priority",
-   "label": "Priority"
-  },
-  {
-   "key": "Target",
-   "label": "Target"
-  },
-  {
-   "key": "GPS_Point",
-   "label": "GPS_Point"
-  },
-  {
-   "key": "Permit Num",
-   "label": "Permit Num"
-  },
-  {
-   "key": "Traverse_Num",
-   "label": "Traverse_Num"
-  },
-  {
-   "key": "Field Sequence",
-   "label": "Field Sequence"
-  },
-  {
-   "key": "Point",
-   "label": "Point"
-  },
-  {
-   "key": "SiteID",
-   "label": "SiteID"
-  },
-  {
-   "key": "SampleID",
-   "label": "SampleID"
-  },
-  {
-   "key": "SampleType",
-   "label": "SampleType"
-  },
-  {
-   "key": "SampleDate",
-   "label": "SampleDate"
-  },
-  {
-   "key": "SampleDepth_cm",
-   "label": "SampleDepth_cm"
-  },
-  {
-   "key": "SampleWeight_kg",
-   "label": "SampleWeight_kg"
-  },
-  {
-   "key": "PL-X_mE",
-   "label": "PL-X_mE"
-  },
-  {
-   "key": "PL-Y_mN",
-   "label": "PL-Y_mN"
-  },
-  {
-   "key": "X_mE",
-   "label": "X_mE"
-  },
-  {
-   "key": "Y_mN",
-   "label": "Y_mN"
-  },
-  {
-   "key": "Z_m",
-   "label": "Z_m"
-  },
-  {
-   "key": "Datum_Zone",
-   "label": "Datum_Zone"
-  },
-  {
-   "key": "Geologist",
-   "label": "Geologist"
-  },
-  {
-   "key": "Lithology",
-   "label": "Lithology"
-  },
-  {
-   "key": "Alteration",
-   "label": "Alteration"
-  },
-  {
-   "key": "Rego-Regime",
-   "label": "Rego-Regime"
-  },
-  {
-   "key": "Rego-Type",
-   "label": "Rego-Type"
-  },
-  {
-   "key": "RegoThick_cm",
-   "label": "RegoThick_cm"
-  },
-  {
-   "key": "SoilColour",
-   "label": "SoilColour"
-  },
-  {
-   "key": "SoilType",
-   "label": "SoilType"
-  },
-  {
-   "key": "Landform",
-   "label": "Landform"
-  },
-  {
-   "key": "SlopeSteep",
-   "label": "SlopeSteep"
-  },
-  {
-   "key": "SiteDescription",
-   "label": "SiteDescription"
-  }
- ],
- "limits": {
-  "maxDistance": 60,
-  "warnDistance": 25,
-  "depthMin": 10,
-  "depthMax": 60,
-  "weightMin": 8,
-  "weightMax": 18,
-  "thickMin": 5,
-  "thickMax": 200,
-  "thickStep": 5,
-  "fdupWeightTolerancePct": 20,
-  "sampleIdDigits": 7,
-  "eastingDigits": 6,
-  "northingDigits": 7,
-  "spacingTolerance": 5,
-  "zMin": 0,
-  "zMax": 3000
- },
- "accuracy": {
-  "setupWeightPct": 20,
-  "warningWeightPct": 25,
-  "goodFrom": 95,
-  "fairFrom": 85
- },
- "qaqc": {
-  "cycle": 100,
-  "blankPositions": [
-   1
-  ],
-  "stdPositions": [
-   35,
-   85
-  ],
-  "fdupEvery": 40
- },
- "lists": {
-  "Programme": [
-   "Soil Sampling"
-  ],
-  "Campaign": [],
-  "Priority": [],
-  "Target": [],
-  "Permit Num": [
-   "3419",
-   "3446",
-   "3531",
-   "3555",
-   "3557",
-   "3661",
-   "3794",
-   "3795",
-   "3796",
-   "3797",
-   "3798",
-   "3829",
-   "3833",
-   "3835",
-   "3836"
-  ],
-  "Datum_Zone": [
-   "29N"
-  ],
-  "Geologist": [
-   "MK",
-   "MB",
-   "MW",
-   "ID",
-   "AB",
-   "MV",
-   "DE",
-   "AD",
-   "AS",
-   "IM",
-   "NC",
-   "JN"
-  ],
-  "Lithology": [
-   "REG",
-   "XC",
-   "FAI",
-   "APL",
-   "FSP",
-   "FPG",
-   "GRA",
-   "GRD",
-   "GMO",
-   "PGM",
-   "FQP",
-   "ASY",
-   "GTO",
-   "DIO",
-   "MDL",
-   "HBP",
-   "IFP",
-   "MGB",
-   "MAF",
-   "MBF",
-   "IAN",
-   "MBB",
-   "MBS",
-   "MBP",
-   "FDA",
-   "MTU",
-   "FRA",
-   "IAB",
-   "FVL",
-   "IVL",
-   "VOC",
-   "VOB",
-   "VCC",
-   "VST",
-   "VSH",
-   "VSL",
-   "SCT",
-   "SCC",
-   "SDO",
-   "SD",
-   "SMD",
-   "SQZ",
-   "SST",
-   "SSH",
-   "SSL",
-   "MAM",
-   "SHF",
-   "MGN",
-   "MSH",
-   "MAR",
-   "SHP",
-   "PHY",
-   "UPX",
-   "MSC",
-   "BRE",
-   "VQZ",
-   "CONT",
-   "NORE"
-  ],
-  "Alteration": [
-   "AB",
-   "BT",
-   "CH",
-   "CY",
-   "EP",
-   "FU",
-   "HE",
-   "KO",
-   "LM",
-   "MV",
-   "SE",
-   "SI",
-   "TA",
-   "GR"
-  ],
-  "Rego-Regime": [
-   "F",
-   "R",
-   "E",
-   "D",
-   "X"
-  ],
-  "Rego-Type": [
-   "DCAM",
-   "DFER",
-   "DMOT",
-   "TSIL",
-   "TALL",
-   "TCLY",
-   "TCOL",
-   "TLAT",
-   "TMLT",
-   "TNLT",
-   "TPLT",
-   "MLAT",
-   "TSND",
-   "TSOL",
-   "NSOL",
-   "NSOT",
-   "NSOR",
-   "XLSP",
-   "XUSP",
-   "ROCK"
-  ],
-  "SoilColour": [
-   "BG",
-   "BK",
-   "BRN",
-   "BU",
-   "CRM",
-   "GR",
-   "GRY",
-   "KH",
-   "LM",
-   "MV",
-   "OL",
-   "ORG",
-   "PK",
-   "PU",
-   "BFF",
-   "RED",
-   "TN",
-   "WH",
-   "YLW"
-  ],
-  "SoilType": [
-   "C",
-   "S",
-   "CS",
-   "SC",
-   "AB"
-  ],
-  "Landform": [
-   "HT",
-   "SS",
-   "GS",
-   "AP",
-   "VF",
-   "FT",
-   "SW"
-  ],
-  "SlopeSteep": [
-   "FLT",
-   "MOD",
-   "STP"
-  ]
- },
- "requirements": {
-  "Num": "RCOORR",
-  "Programme": "RRRRRR",
-  "Campaign": "RRRRRR",
-  "Priority": "RRRRRR",
-  "Permit Num": "RRRRRR",
-  "Target": "RRRRRR",
-  "Traverse_Num": "RCRRRR",
-  "Field Sequence": "RCBBRR",
-  "Point": "RCBBRR",
-  "SiteID": "RCBBRR",
-  "GPS_Point": "RCBBBO",
-  "SampleID": "RRRRBB",
-  "SampleDate": "RCRRRR",
-  "Geologist": "RCRROR",
-  "SampleDepth_cm": "RRBBBB",
-  "SampleWeight_kg": "RRBBBB",
-  "PL-X_mE": "RCBBRR",
-  "PL-Y_mN": "RCBBRR",
-  "X_mE": "RCBBBO",
-  "Y_mN": "RCBBBO",
-  "Z_m": "OCBBBO",
-  "Datum_Zone": "RCOOOO",
-  "Lithology": "RCBBBB",
-  "Alteration": "RCBBBB",
-  "Rego-Regime": "RCBBBB",
-  "Rego-Type": "RCBBBB",
-  "RegoThick_cm": "RCBBBB",
-  "SoilColour": "RCBBBB",
-  "SoilType": "RCBBBB",
-  "Landform": "RCBBBB",
-  "SlopeSteep": "RCBBBB"
- },
- "permitBorders": {
-  "datumZone": "29N",
-  "toleranceMeters": 0,
-  "polygons": {
-   "3794": [
-    [
-     247999.997,
-     2675000.005
-    ],
-    [
-     277999.998,
-     2675000.003
-    ],
-    [
-     277999.998,
-     2660000.003
-    ],
-    [
-     250000.0,
-     2660000.0
-    ],
-    [
-     249999.998,
-     2657000.003
-    ],
-    [
-     254999.998,
-     2657000.003
-    ],
-    [
-     254999.998,
-     2652000.003
-    ],
-    [
-     247999.997,
-     2652000.005
-    ]
-   ],
-   "3795": [
-    [
-     276999.998,
-     2635000.003
-    ],
-    [
-     293999.998,
-     2635000.003
-    ],
-    [
-     293999.998,
-     2633000.003
-    ],
-    [
-     306999.998,
-     2633000.003
-    ],
-    [
-     306999.998,
-     2621000.003
-    ],
-    [
-     276999.998,
-     2621000.003
-    ]
-   ],
-   "3796": [
-    [
-     207999.998,
-     2658000.003
-    ],
-    [
-     241999.997,
-     2658000.005
-    ],
-    [
-     241999.998,
-     2675000.003
-    ],
-    [
-     247999.998,
-     2675000.003
-    ],
-    [
-     247999.998,
-     2652000.003
-    ],
-    [
-     207999.997,
-     2652000.005
-    ]
-   ],
-   "3797": [
-    [
-     195999.998,
-     2697000.003
-    ],
-    [
-     233999.998,
-     2697000.003
-    ],
-    [
-     233999.998,
-     2685000.003
-    ],
-    [
-     223999.998,
-     2685000.003
-    ],
-    [
-     223999.998,
-     2687000.003
-    ],
-    [
-     195999.998,
-     2687000.003
-    ]
-   ],
-   "3798": [
-    [
-     399999.998,
-     2526000.003
-    ],
-    [
-     410999.998,
-     2526000.003
-    ],
-    [
-     410999.998,
-     2527000.003
-    ],
-    [
-     413999.998,
-     2527000.003
-    ],
-    [
-     413999.998,
-     2530000.003
-    ],
-    [
-     414999.998,
-     2530000.003
-    ],
-    [
-     414999.998,
-     2553000.003
-    ],
-    [
-     422999.998,
-     2553000.003
-    ],
-    [
-     422999.998,
-     2515000.003
-    ],
-    [
-     399999.998,
-     2515000.003
-    ]
-   ],
-   "3835": [
-    [
-     198000.0,
-     2712000.0
-    ],
-    [
-     211000.0,
-     2712000.0
-    ],
-    [
-     211000.0,
-     2697000.0
-    ],
-    [
-     198000.0,
-     2697000.0
-    ]
-   ],
-   "3836": [
-    [
-     198000.0,
-     2742000.0
-    ],
-    [
-     213000.0,
-     2742000.0
-    ],
-    [
-     213000.0,
-     2738000.0
-    ],
-    [
-     215000.0,
-     2738000.0
-    ],
-    [
-     215000.0,
-     2736000.0
-    ],
-    [
-     216000.0,
-     2736000.0
-    ],
-    [
-     216000.0,
-     2733000.0
-    ],
-    [
-     218000.0,
-     2733000.0
-    ],
-    [
-     218000.0,
-     2730000.0
-    ],
-    [
-     198000.0,
-     2730000.0
-    ]
-   ],
-   "3833": [
-    [
-     198000.0,
-     2757000.0
-    ],
-    [
-     210000.001,
-     2757000.004
-    ],
-    [
-     210000.0,
-     2752000.0
-    ],
-    [
-     211000.0,
-     2752000.0
-    ],
-    [
-     211000.0,
-     2748000.0
-    ],
-    [
-     212000.0,
-     2748000.0
-    ],
-    [
-     212000.0,
-     2742000.0
-    ],
-    [
-     198000.0,
-     2742000.0
-    ]
-   ],
-   "3446": [
-    [
-     197000.0,
-     2786000.0
-    ],
-    [
-     200999.995,
-     2786000.003
-    ],
-    [
-     201000.0,
-     2781999.995
-    ],
-    [
-     203999.996,
-     2781999.999
-    ],
-    [
-     203999.997,
-     2770000.0
-    ],
-    [
-     210000.002,
-     2770000.004
-    ],
-    [
-     210000.001,
-     2757000.004
-    ],
-    [
-     196853.036,
-     2756957.413
-    ]
-   ],
-   "3419": [
-    [
-     364999.994,
-     2548000.008
-    ],
-    [
-     386000.003,
-     2547999.999
-    ],
-    [
-     386000.004,
-     2526000.002
-    ],
-    [
-     370999.996,
-     2526000.002
-    ],
-    [
-     371000.001,
-     2526999.997
-    ],
-    [
-     369000.0,
-     2526999.999
-    ],
-    [
-     368999.998,
-     2526000.004
-    ],
-    [
-     364999.994,
-     2526000.008
-    ]
-   ],
-   "3555": [
-    [
-     319999.998,
-     2680000.003
-    ],
-    [
-     320000.003,
-     2699999.998
-    ],
-    [
-     316999.995,
-     2700000.002
-    ],
-    [
-     317000.002,
-     2706000.002
-    ],
-    [
-     314999.999,
-     2705999.999
-    ],
-    [
-     315000.003,
-     2711000.002
-    ],
-    [
-     313999.998,
-     2711000.004
-    ],
-    [
-     313999.997,
-     2711999.997
-    ],
-    [
-     312000.0,
-     2711999.997
-    ],
-    [
-     312000.001,
-     2713000.001
-    ],
-    [
-     310999.999,
-     2713000.0
-    ],
-    [
-     311000.005,
-     2714000.0
-    ],
-    [
-     309999.997,
-     2714000.002
-    ],
-    [
-     309999.998,
-     2719999.997
-    ],
-    [
-     319000.002,
-     2720000.004
-    ],
-    [
-     319000.0,
-     2714000.001
-    ],
-    [
-     321000.002,
-     2714000.004
-    ],
-    [
-     320999.995,
-     2710000.001
-    ],
-    [
-     323999.996,
-     2710000.004
-    ],
-    [
-     323999.996,
-     2705999.998
-    ],
-    [
-     326999.999,
-     2706000.001
-    ],
-    [
-     327000.005,
-     2700000.002
-    ],
-    [
-     332000.001,
-     2699999.995
-    ],
-    [
-     332012.442,
-     2679995.394
-    ]
-   ],
-   "3557": [
-    [
-     373999.996,
-     2722000.001
-    ],
-    [
-     380000.001,
-     2721999.999
-    ],
-    [
-     379999.996,
-     2720000.003
-    ],
-    [
-     385999.995,
-     2719999.998
-    ],
-    [
-     386000.002,
-     2710000.002
-    ],
-    [
-     390000.0,
-     2709999.996
-    ],
-    [
-     390000.002,
-     2708000.0
-    ],
-    [
-     397999.997,
-     2708000.001
-    ],
-    [
-     397999.999,
-     2697000.0
-    ],
-    [
-     401000.002,
-     2697000.0
-    ],
-    [
-     400999.996,
-     2683000.003
-    ],
-    [
-     393000.0,
-     2683000.0
-    ],
-    [
-     393000.0,
-     2690000.0
-    ],
-    [
-     389000.0,
-     2690000.0
-    ],
-    [
-     389000.0,
-     2697000.0
-    ],
-    [
-     379999.999,
-     2696999.999
-    ],
-    [
-     380000.0,
-     2708999.997
-    ],
-    [
-     375999.995,
-     2708999.996
-    ],
-    [
-     375999.995,
-     2710000.005
-    ],
-    [
-     373999.995,
-     2709999.997
-    ]
-   ],
-   "3531": [
-    [
-     422999.996,
-     2640000.001
-    ],
-    [
-     439999.996,
-     2639999.999
-    ],
-    [
-     439999.998,
-     2620000.0
-    ],
-    [
-     449999.997,
-     2619999.999
-    ],
-    [
-     449999.996,
-     2615000.004
-    ],
-    [
-     422999.995,
-     2615000.004
-    ]
-   ],
-   "3502": [
-    [
-     509999.999,
-     2676000.0
-    ],
-    [
-     525000.001,
-     2676000.0
-    ],
-    [
-     525000.002,
-     2689000.004
-    ],
-    [
-     527999.999,
-     2689000.0
-    ],
-    [
-     527999.997,
-     2685999.998
-    ],
-    [
-     543000.0,
-     2685999.999
-    ],
-    [
-     543000.005,
-     2667000.004
-    ],
-    [
-     509999.997,
-     2666999.995
-    ]
-   ]
-  }
- },
- "rules": {
-  "fileName": "default",
-  "sheetName": "default",
-  "fileVsData": "default",
-  "headers": "default",
-  "distance": "default",
-  "permitBorders": "default",
-  "required": "default",
-  "mustBeBlank": "default",
-  "format": "default",
-  "codeList": "default",
-  "consistency": "default",
-  "duplicates": "default",
-  "order": "default",
-  "fdup": "default",
-  "qaqc": "default",
-  "range": "default",
-  "gaps": "default",
-  "spaces": "default",
-  "spacing": "default"
- },
- "sieving": {
   "version": 1,
   "fileName": {
-   "title": "Sieving_Tracking_Sheet",
-   "permitPrefix": "PR"
+    "title": "Field_Data_Capture_Sheet",
+    "permitPrefix": "PR"
   },
-  "sheetName": "Sieving Tracking Sheet",
-  "lookupSheetName": "Look Up",
-  "headerRow": 7,
+  "sheetName": "Field",
+  "headerRow": 6,
   "columns": [
-   {
-    "key": "Permit",
-    "label": "Permit"
-   },
-   {
-    "key": "SampleID",
-    "label": "SampleID"
-   },
-   {
-    "key": "Sample_Type",
-    "label": "Sample Type"
-   },
-   {
-    "key": "Sieved_Status",
-    "label": "Sieved Status (Yes/No)"
-   },
-   {
-    "key": "Technician",
-    "label": "Responisble Technician"
-   },
-   {
-    "key": "Field_Geologist",
-    "label": "Field Geologist"
-   },
-   {
-    "key": "Sieving_Duration",
-    "label": "Sieving Duration"
-   },
-   {
-    "key": "XRF_Weight",
-    "label": "XRF Weight"
-   },
-   {
-    "key": "Sample_Weight_g",
-    "label": "Sample Weight (g)"
-   },
-   {
-    "key": "Date",
-    "label": "Date"
-   },
-   {
-    "key": "Sample_Location",
-    "label": "Sample Location"
-   },
-   {
-    "key": "SOF_Box_Number",
-    "label": "SOF Box Number"
-   },
-   {
-    "key": "XRF_Box_Number",
-    "label": "XRF Box Number"
-   },
-   {
-    "key": "Comment",
-    "label": "Comment"
-   }
+    {
+      "key": "Num",
+      "label": "Num"
+    },
+    {
+      "key": "Programme",
+      "label": "Programme"
+    },
+    {
+      "key": "Campaign",
+      "label": "Campaign"
+    },
+    {
+      "key": "Priority",
+      "label": "Priority"
+    },
+    {
+      "key": "Target",
+      "label": "Target"
+    },
+    {
+      "key": "GPS_Point",
+      "label": "GPS_Point"
+    },
+    {
+      "key": "Permit Num",
+      "label": "Permit Num"
+    },
+    {
+      "key": "Traverse_Num",
+      "label": "Traverse_Num"
+    },
+    {
+      "key": "Field Sequence",
+      "label": "Field Sequence"
+    },
+    {
+      "key": "Point",
+      "label": "Point"
+    },
+    {
+      "key": "SiteID",
+      "label": "SiteID"
+    },
+    {
+      "key": "SampleID",
+      "label": "SampleID"
+    },
+    {
+      "key": "SampleType",
+      "label": "SampleType"
+    },
+    {
+      "key": "SampleDate",
+      "label": "SampleDate"
+    },
+    {
+      "key": "SampleDepth_cm",
+      "label": "SampleDepth_cm"
+    },
+    {
+      "key": "SampleWeight_kg",
+      "label": "SampleWeight_kg"
+    },
+    {
+      "key": "PL-X_mE",
+      "label": "PL-X_mE"
+    },
+    {
+      "key": "PL-Y_mN",
+      "label": "PL-Y_mN"
+    },
+    {
+      "key": "X_mE",
+      "label": "X_mE"
+    },
+    {
+      "key": "Y_mN",
+      "label": "Y_mN"
+    },
+    {
+      "key": "Z_m",
+      "label": "Z_m"
+    },
+    {
+      "key": "Datum_Zone",
+      "label": "Datum_Zone"
+    },
+    {
+      "key": "Geologist",
+      "label": "Geologist"
+    },
+    {
+      "key": "Lithology",
+      "label": "Lithology"
+    },
+    {
+      "key": "Alteration",
+      "label": "Alteration"
+    },
+    {
+      "key": "Rego-Regime",
+      "label": "Rego-Regime"
+    },
+    {
+      "key": "Rego-Type",
+      "label": "Rego-Type"
+    },
+    {
+      "key": "RegoThick_cm",
+      "label": "RegoThick_cm"
+    },
+    {
+      "key": "SoilColour",
+      "label": "SoilColour"
+    },
+    {
+      "key": "SoilType",
+      "label": "SoilType"
+    },
+    {
+      "key": "Landform",
+      "label": "Landform"
+    },
+    {
+      "key": "SlopeSteep",
+      "label": "SlopeSteep"
+    },
+    {
+      "key": "SiteDescription",
+      "label": "SiteDescription"
+    }
   ],
-  "aliases": {
-   "Responisble Technician": [
-    "Responsible Technician",
-    "Responsible Tech",
-    "Technician"
-   ],
-   "Sieved Status (Yes/No)": [
-    "Sieved Status",
-    "Sieved"
-   ],
-   "Sample Weight (g)": [
-    "Sample Weight",
-    "Sample Weight g",
-    "Sample Weight(g)"
-   ],
-   "Sample Type": [
-    "SampleType",
-    "Sample_Type"
-   ],
-   "SOF Box Number": [
-    "SOF Box No",
-    "SOF BoxNo"
-   ],
-   "XRF Box Number": [
-    "XRF Box No",
-    "XRF BoxNo"
-   ]
-  },
-  "lists": {
-   "Sample_Type": [
-    "SOF",
-    "SOC",
-    "STD",
-    "BLK",
-    "DUP"
-   ],
-   "Sieved_Status": [
-    "Yes",
-    "No"
-   ],
-   "Technician": [
-    "Abdellahi",
-    "Fadel",
-    "Hamoud",
-    "Mohamedou",
-    "Saleck",
-    "Bamba",
-    "Houssein",
-    "Oumar",
-    "Ahmedou",
-    "Sidi",
-    "Lehbib",
-    "Hamza",
-    "Isselmou",
-    "Hamdi",
-    "Mohamed",
-    "Bechar",
-    "Ousman",
-    "Haroun",
-    "Demba",
-    "Hicham"
-   ],
-   "Field_Geologist": [
-    "Moctar Keïta",
-    "Mohamed Elbehairy",
-    "Mawa El Aghib",
-    "Isselkou Djiedje",
-    "Abdoulay Ba",
-    "Med Vall",
-    "Dahane",
-    "Alassane Dembele",
-    "Ahmed Youssouf",
-    "Sid'ahmed Diya",
-    "Jonathan KOMLA NYADZI"
-   ],
-   "Permit": [
-    "3446",
-    "3833",
-    "3829",
-    "3557",
-    "3531",
-    "3836",
-    "3835",
-    "3797",
-    "3794",
-    "3796",
-    "3795",
-    "3555",
-    "3661",
-    "3798",
-    "3419"
-   ]
-  },
   "limits": {
-   "durationMin": 5,
-   "durationMax": 120,
-   "xrfWeightMin": 20,
-   "xrfWeightMax": 150,
-   "sampleWeightMin": 100,
-   "sampleWeightMax": 250,
-   "sampleIdDigits": 7,
-   "dateSanityYears": 2
+    "maxDistance": 60,
+    "warnDistance": 25,
+    "depthMin": 10,
+    "depthMax": 60,
+    "weightMin": 8,
+    "weightMax": 18,
+    "thickMin": 5,
+    "thickMax": 200,
+    "thickStep": 5,
+    "fdupWeightTolerancePct": 20,
+    "sampleIdDigits": 7,
+    "eastingDigits": 6,
+    "northingDigits": 7,
+    "spacingTolerance": 5,
+    "zMin": 0,
+    "zMax": 3000
   },
-  "requirements": {
-   "Permit": "RRRRR",
-   "SampleID": "RRRRR",
-   "Sample_Type": "RRRRR",
-   "Sieved_Status": "RRRRR",
-   "Technician": "RRRRR",
-   "Field_Geologist": "RRRRR",
-   "Sieving_Duration": "RRRRR",
-   "XRF_Weight": "RRRRR",
-   "Sample_Weight_g": "RRRRR",
-   "Date": "RRRRR",
-   "Sample_Location": "OOOOO",
-   "SOF_Box_Number": "OOOOO",
-   "XRF_Box_Number": "OOOOO",
-   "Comment": "OOOOO"
-  },
-  "qaqc": {
-   "enabled": false,
-   "cycle": 100,
-   "blankPositions": [
-    1
-   ],
-   "stdPositions": [
-    35,
-    85
-   ],
-   "fdupEvery": 40
+  "permitBorders": {
+    "datumZone": "29N",
+    "toleranceMeters": 0,
+    "polygons": {
+      "3419": [
+        [364999.994, 2548000.008],
+        [386000.003, 2547999.999],
+        [386000.004, 2526000.002],
+        [370999.996, 2526000.002],
+        [371000.001, 2526999.997],
+        [369000, 2526999.999],
+        [368999.998, 2526000.004],
+        [364999.994, 2526000.008]
+      ],
+      "3446": [
+        [197000, 2786000],
+        [200999.995, 2786000.003],
+        [201000, 2781999.995],
+        [203999.996, 2781999.999],
+        [203999.997, 2770000],
+        [210000.002, 2770000.004],
+        [210000.001, 2757000.004],
+        [196853.036, 2756957.413]
+      ],
+      "3502": [
+        [509999.999, 2676000],
+        [525000.001, 2676000],
+        [525000.002, 2689000.004],
+        [527999.999, 2689000],
+        [527999.997, 2685999.998],
+        [543000, 2685999.999],
+        [543000.005, 2667000.004],
+        [509999.997, 2666999.995]
+      ],
+      "3531": [
+        [422999.996, 2640000.001],
+        [439999.996, 2639999.999],
+        [439999.998, 2620000],
+        [449999.997, 2619999.999],
+        [449999.996, 2615000.004],
+        [422999.995, 2615000.004]
+      ],
+      "3555": [
+        [319999.998, 2680000.003],
+        [320000.003, 2699999.998],
+        [316999.995, 2700000.002],
+        [317000.002, 2706000.002],
+        [314999.999, 2705999.999],
+        [315000.003, 2711000.002],
+        [313999.998, 2711000.004],
+        [313999.997, 2711999.997],
+        [312000, 2711999.997],
+        [312000.001, 2713000.001],
+        [310999.999, 2713000],
+        [311000.005, 2714000],
+        [309999.997, 2714000.002],
+        [309999.998, 2719999.997],
+        [319000.002, 2720000.004],
+        [319000, 2714000.001],
+        [321000.002, 2714000.004],
+        [320999.995, 2710000.001],
+        [323999.996, 2710000.004],
+        [323999.996, 2705999.998],
+        [326999.999, 2706000.001],
+        [327000.005, 2700000.002],
+        [332000.001, 2699999.995],
+        [332012.442, 2679995.394]
+      ],
+      "3557": [
+        [373999.996, 2722000.001],
+        [380000.001, 2721999.999],
+        [379999.996, 2720000.003],
+        [385999.995, 2719999.998],
+        [386000.002, 2710000.002],
+        [390000, 2709999.996],
+        [390000.002, 2708000],
+        [397999.997, 2708000.001],
+        [397999.999, 2697000],
+        [401000.002, 2697000],
+        [400999.996, 2683000.003],
+        [393000, 2683000],
+        [393000, 2690000],
+        [389000, 2690000],
+        [389000, 2697000],
+        [379999.999, 2696999.999],
+        [380000, 2708999.997],
+        [375999.995, 2708999.996],
+        [375999.995, 2710000.005],
+        [373999.995, 2709999.997]
+      ],
+      "3794": [
+        [247999.997, 2675000.005],
+        [277999.998, 2675000.003],
+        [277999.998, 2660000.003],
+        [250000, 2660000],
+        [249999.998, 2657000.003],
+        [254999.998, 2657000.003],
+        [254999.998, 2652000.003],
+        [247999.997, 2652000.005]
+      ],
+      "3795": [
+        [276999.998, 2635000.003],
+        [293999.998, 2635000.003],
+        [293999.998, 2633000.003],
+        [306999.998, 2633000.003],
+        [306999.998, 2621000.003],
+        [276999.998, 2621000.003]
+      ],
+      "3796": [
+        [207999.998, 2658000.003],
+        [241999.997, 2658000.005],
+        [241999.998, 2675000.003],
+        [247999.998, 2675000.003],
+        [247999.998, 2652000.003],
+        [207999.997, 2652000.005]
+      ],
+      "3797": [
+        [195999.998, 2697000.003],
+        [233999.998, 2697000.003],
+        [233999.998, 2685000.003],
+        [223999.998, 2685000.003],
+        [223999.998, 2687000.003],
+        [195999.998, 2687000.003]
+      ],
+      "3798": [
+        [399999.998, 2526000.003],
+        [410999.998, 2526000.003],
+        [410999.998, 2527000.003],
+        [413999.998, 2527000.003],
+        [413999.998, 2530000.003],
+        [414999.998, 2530000.003],
+        [414999.998, 2553000.003],
+        [422999.998, 2553000.003],
+        [422999.998, 2515000.003],
+        [399999.998, 2515000.003]
+      ],
+      "3833": [
+        [198000, 2757000],
+        [210000.001, 2757000.004],
+        [210000, 2752000],
+        [211000, 2752000],
+        [211000, 2748000],
+        [212000, 2748000],
+        [212000, 2742000],
+        [198000, 2742000]
+      ],
+      "3835": [
+        [198000, 2712000],
+        [211000, 2712000],
+        [211000, 2697000],
+        [198000, 2697000]
+      ],
+      "3836": [
+        [198000, 2742000],
+        [213000, 2742000],
+        [213000, 2738000],
+        [215000, 2738000],
+        [215000, 2736000],
+        [216000, 2736000],
+        [216000, 2733000],
+        [218000, 2733000],
+        [218000, 2730000],
+        [198000, 2730000]
+      ]
+    }
   },
   "accuracy": {
-   "setupWeightPct": 20,
-   "warningWeightPct": 25,
-   "goodFrom": 95,
-   "fairFrom": 85
+    "setupWeightPct": 20,
+    "warningWeightPct": 25,
+    "goodFrom": 95,
+    "fairFrom": 85
+  },
+  "qaqc": {
+    "cycle": 100,
+    "blankPositions": [1],
+    "stdPositions": [35, 85],
+    "fdupEvery": 40
+  },
+  "lists": {
+    "Programme": ["Soil Sampling"],
+    "Campaign": [],
+    "Priority": [],
+    "Target": [],
+    "Permit Num": [
+      "3419",
+      "3446",
+      "3531",
+      "3555",
+      "3557",
+      "3661",
+      "3794",
+      "3795",
+      "3796",
+      "3797",
+      "3798",
+      "3829",
+      "3833",
+      "3835",
+      "3836"
+    ],
+    "Datum_Zone": ["29N"],
+    "Geologist": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC", "JN"],
+    "Lithology": [
+      "REG",
+      "XC",
+      "FAI",
+      "APL",
+      "FSP",
+      "FPG",
+      "GRA",
+      "GRD",
+      "GMO",
+      "PGM",
+      "FQP",
+      "ASY",
+      "GTO",
+      "DIO",
+      "MDL",
+      "HBP",
+      "IFP",
+      "MGB",
+      "MAF",
+      "MBF",
+      "IAN",
+      "MBB",
+      "MBS",
+      "MBP",
+      "FDA",
+      "MTU",
+      "FRA",
+      "IAB",
+      "FVL",
+      "IVL",
+      "VOC",
+      "VOB",
+      "VCC",
+      "VST",
+      "VSH",
+      "VSL",
+      "SCT",
+      "SCC",
+      "SDO",
+      "SD",
+      "SMD",
+      "SQZ",
+      "SST",
+      "SSH",
+      "SSL",
+      "MAM",
+      "SHF",
+      "MGN",
+      "MSH",
+      "MAR",
+      "SHP",
+      "PHY",
+      "UPX",
+      "MSC",
+      "BRE",
+      "VQZ",
+      "CONT",
+      "NORE"
+    ],
+    "Alteration": ["AB", "BT", "CH", "CY", "EP", "FU", "HE", "KO", "LM", "MV", "SE", "SI", "TA", "GR"],
+    "Rego-Regime": ["F", "R", "E", "D", "X"],
+    "Rego-Type": [
+      "DCAM",
+      "DFER",
+      "DMOT",
+      "TSIL",
+      "TALL",
+      "TCLY",
+      "TCOL",
+      "TLAT",
+      "TMLT",
+      "TNLT",
+      "TPLT",
+      "MLAT",
+      "TSND",
+      "TSOL",
+      "NSOL",
+      "NSOT",
+      "NSOR",
+      "XLSP",
+      "XUSP",
+      "ROCK"
+    ],
+    "SoilColour": [
+      "BG",
+      "BK",
+      "BRN",
+      "BU",
+      "CRM",
+      "GR",
+      "GRY",
+      "KH",
+      "LM",
+      "MV",
+      "OL",
+      "ORG",
+      "PK",
+      "PU",
+      "BFF",
+      "RED",
+      "TN",
+      "WH",
+      "YLW"
+    ],
+    "SoilType": ["C", "S", "CS", "SC", "AB"],
+    "Landform": ["HT", "SS", "GS", "AP", "VF", "FT", "SW"],
+    "SlopeSteep": ["FLT", "MOD", "STP"]
+  },
+  "requirements": {
+    "Num": "RCOORR",
+    "Programme": "RRRRRR",
+    "Campaign": "RRRRRR",
+    "Priority": "RRRRRR",
+    "Permit Num": "RRRRRR",
+    "Target": "RRRRRR",
+    "Traverse_Num": "RCRRRR",
+    "Field Sequence": "RCBBRR",
+    "Point": "RCBBRR",
+    "SiteID": "RCBBRR",
+    "GPS_Point": "RCBBBO",
+    "SampleID": "RRRRBB",
+    "SampleDate": "RCRRRR",
+    "Geologist": "RCRROR",
+    "SampleDepth_cm": "RRBBBB",
+    "SampleWeight_kg": "RRBBBB",
+    "PL-X_mE": "RCBBRR",
+    "PL-Y_mN": "RCBBRR",
+    "X_mE": "RCBBBO",
+    "Y_mN": "RCBBBO",
+    "Z_m": "OCBBBO",
+    "Datum_Zone": "RCOOOO",
+    "Lithology": "RCBBBB",
+    "Alteration": "RCBBBB",
+    "Rego-Regime": "RCBBBB",
+    "Rego-Type": "RCBBBB",
+    "RegoThick_cm": "RCBBBB",
+    "SoilColour": "RCBBBB",
+    "SoilType": "RCBBBB",
+    "Landform": "RCBBBB",
+    "SlopeSteep": "RCBBBB"
   },
   "rules": {
-   "fileName": "default",
-   "sheetName": "default",
-   "headers": "default",
-   "fileVsData": "default",
-   "required": "default",
-   "format": "default",
-   "codeList": "default",
-   "duplicates": "default",
-   "order": "default",
-   "range": "default",
-   "consistency": "default",
-   "qaqc": "default"
+    "fileName": "default",
+    "sheetName": "default",
+    "fileVsData": "default",
+    "headers": "default",
+    "distance": "default",
+    "permitBorders": "default",
+    "required": "default",
+    "mustBeBlank": "default",
+    "format": "default",
+    "codeList": "default",
+    "consistency": "default",
+    "duplicates": "default",
+    "order": "default",
+    "fdup": "default",
+    "qaqc": "default",
+    "range": "default",
+    "gaps": "default",
+    "spaces": "default",
+    "spacing": "default"
+  },
+  "sieving": {
+    "version": 1,
+    "fileName": {
+      "title": "Sieving_Tracking_Sheet",
+      "permitPrefix": "PR"
+    },
+    "sheetName": "Sieving Tracking Sheet",
+    "lookupSheetName": "Look Up",
+    "headerRow": 6,
+    "columns": [
+      {
+        "key": "Permit",
+        "label": "Permit"
+      },
+      {
+        "key": "SampleID",
+        "label": "SampleID"
+      },
+      {
+        "key": "Sample_Type",
+        "label": "Sample Type"
+      },
+      {
+        "key": "Sieved_Status",
+        "label": "Sieved Status (Yes/No)"
+      },
+      {
+        "key": "Technician",
+        "label": "Responisble Technician"
+      },
+      {
+        "key": "Field_Geologist",
+        "label": "Field Geologist"
+      },
+      {
+        "key": "Sieving_Duration",
+        "label": "Sieving Duration"
+      },
+      {
+        "key": "XRF_Weight",
+        "label": "XRF Weight"
+      },
+      {
+        "key": "Sample_Weight_g",
+        "label": "Sample Weight (g)"
+      },
+      {
+        "key": "Date",
+        "label": "Date"
+      },
+      {
+        "key": "Sample_Location",
+        "label": "Sample Location"
+      },
+      {
+        "key": "SOF_Box_Number",
+        "label": "SOF Box Number"
+      },
+      {
+        "key": "XRF_Box_Number",
+        "label": "XRF Box Number"
+      },
+      {
+        "key": "Comment",
+        "label": "Comment"
+      }
+    ],
+    "aliases": {
+      "Responisble Technician": ["Responsible Technician", "Responsible Tech", "Technician"],
+      "Sieved Status (Yes/No)": ["Sieved Status", "Sieved"],
+      "Sample Weight (g)": ["Sample Weight", "Sample Weight g", "Sample Weight(g)"],
+      "Sample Type": ["SampleType", "Sample_Type"],
+      "SOF Box Number": ["SOF Box No", "SOF BoxNo"],
+      "XRF Box Number": ["XRF Box No", "XRF BoxNo"]
+    },
+    "lists": {
+      "Sample_Type": ["SOF", "SOC", "STD", "BLK", "DUP"],
+      "Sieved_Status": ["Yes", "No"],
+      "Technician": [
+        "Abdellahi",
+        "Fadel",
+        "Hamoud",
+        "Mohamedou",
+        "Saleck",
+        "Bamba",
+        "Houssein",
+        "Oumar",
+        "Ahmedou",
+        "Sidi",
+        "Lehbib",
+        "Hamza",
+        "Isselmou",
+        "Hamdi",
+        "Mohamed",
+        "Bechar",
+        "Ousman",
+        "Haroun",
+        "Demba",
+        "Hicham"
+      ],
+      "Field_Geologist": ["MK", "MB", "MW", "ID", "AB", "MV", "DE", "AD", "AS", "IM", "NC", "JN"],
+      "Permit": [
+        "3446",
+        "3833",
+        "3829",
+        "3557",
+        "3531",
+        "3836",
+        "3835",
+        "3797",
+        "3794",
+        "3796",
+        "3795",
+        "3555",
+        "3661",
+        "3798",
+        "3419"
+      ]
+    },
+    "limits": {
+      "durationMin": 5,
+      "durationMax": 120,
+      "xrfWeightMin": 20,
+      "xrfWeightMax": 150,
+      "sampleWeightMin": 100,
+      "sampleWeightMax": 250,
+      "sampleIdDigits": 7,
+      "dateSanityYears": 2
+    },
+    "requirements": {
+      "Permit": "RRRRR",
+      "SampleID": "RRRRR",
+      "Sample_Type": "RRRRR",
+      "Sieved_Status": "RRRRR",
+      "Technician": "RRRRR",
+      "Field_Geologist": "RRRRR",
+      "Sieving_Duration": "RRRRR",
+      "XRF_Weight": "RRRRR",
+      "Sample_Weight_g": "RRRRR",
+      "Date": "RRRRR",
+      "Sample_Location": "OOOOO",
+      "SOF_Box_Number": "OOOOO",
+      "XRF_Box_Number": "OOOOO",
+      "Comment": "OOOOO"
+    },
+    "qaqc": {
+      "enabled": false,
+      "cycle": 100,
+      "blankPositions": [1],
+      "stdPositions": [35, 85],
+      "fdupEvery": 40
+    },
+    "accuracy": {
+      "setupWeightPct": 20,
+      "warningWeightPct": 25,
+      "goodFrom": 95,
+      "fairFrom": 85
+    },
+    "rules": {
+      "fileName": "default",
+      "sheetName": "default",
+      "headers": "default",
+      "fileVsData": "default",
+      "required": "default",
+      "format": "default",
+      "codeList": "default",
+      "duplicates": "default",
+      "order": "default",
+      "range": "default",
+      "consistency": "default",
+      "qaqc": "default"
+    }
+  },
+  "lock": {
+    "salt": "a9e62481000be0c8229dd7d3a9c5cb6b",
+    "digest": "49870020189a28b2892eea3aade7fad69dc38cf892cc2d0d7eada1bee48764dc"
   }
- },
- "lock": {
-  "salt": "a9e62481000be0c8229dd7d3a9c5cb6b",
-  "digest": "49870020189a28b2892eea3aade7fad69dc38cf892cc2d0d7eada1bee48764dc"
- }
 }
