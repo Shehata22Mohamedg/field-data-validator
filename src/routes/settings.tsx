@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 
 import { AppHeader } from "@/components/app-header";
-import { SettingsSignIn, useSettingsAuth } from "@/components/settings-auth";
+import { SettingsLock } from "@/components/settings-lock";
+import { SETTINGS_FILE_NAME } from "@/lib/settings-cache";
 import { ChipEditor } from "@/components/chip-editor";
 import { SievingSettingsTabs } from "@/components/sieving-settings";
 import {
@@ -156,14 +157,12 @@ function SettingsPage() {
     setSieving,
     updateSieving,
     isSievingDefault,
-    sharedStatus,
-    sharedError,
-    retrySharedSettings,
+    unlocked,
+    settingsFile,
   } = useValidation();
   const importRef = useRef<HTMLInputElement>(null);
   const bordersRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const { canEdit: unlocked } = useSettingsAuth();
   const [listKey, setListKey] = useState("Lithology");
 
   const labelOf = (key: string): string =>
@@ -177,13 +176,11 @@ function SettingsPage() {
   const activeList = listKeys.includes(listKey) ? listKey : (listKeys[0] ?? "");
 
   function exportFile() {
-    const blob = new Blob([JSON.stringify({ ...settings, sieving }, null, 1)], {
-      type: "application/json",
-    });
-    downloadBlob(blob, "validation_settings.json");
+    const blob = new Blob([settingsFile()], { type: "application/json" });
+    downloadBlob(blob, SETTINGS_FILE_NAME);
     setNotice({
       ok: true,
-      text: "Settings file downloaded. Put it in the folder with the daily files for the Python scripts.",
+      text: `Settings file downloaded. Replace public/${SETTINGS_FILE_NAME} on GitHub to share it with everyone, and put a copy in the folder with the daily files for the Python scripts.`,
     });
   }
 
@@ -226,28 +223,11 @@ function SettingsPage() {
       </AppHeader>
 
       <main className="mx-auto max-w-[1500px] px-6 py-8">
-        <SettingsSignIn />
-        <p role="status" className="mb-4 text-sm text-muted-foreground">
-          {sharedStatus === "saving"
-            ? "Saving shared settings…"
-            : sharedStatus === "saved"
-              ? "Shared settings saved."
-              : sharedStatus === "loading"
-                ? "Loading shared settings…"
-                : sharedStatus === "ready"
-                  ? "Shared settings are up to date."
-                  : sharedError}
-          {(sharedStatus === "error" || sharedStatus === "offline") && (
-            <Button variant="outline" size="sm" className="ml-3" onClick={retrySharedSettings}>
-              Try sharing again
-            </Button>
-          )}
-        </p>
+        <SettingsLock onDownload={exportFile} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Approved editors’ changes save automatically and are shared with other devices. Offline
-            validation uses the last settings saved on this device. Download the settings file to
-            transfer both sets to the Python scripts.
+            These settings come from one file published with the site, so every device uses the same
+            version. The Python scripts read the same file.
           </p>
           <Button
             variant="outline"

@@ -81,19 +81,21 @@ The output must contain `index.html`, `entry/index.html`, `sieving/index.html`, 
 `.output/public`, and `sw.js` under `dist/client`. The workflow copies the service worker into the
 Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
 
-## Shared settings and editor sign-in
+## Settings file and password
 
-Settings are publicly visible but read-only unless the signed-in email account has an approved
-administrator or settings-editor role. Open Settings to sign in or create an account; new accounts
-must confirm their email and do not automatically receive editing permission. No user profiles are stored.
-The first administrator still needs a real email address and an existing confirmed account before
-administrator access can be granted. The earlier device-only password lock no longer controls editing.
+All settings live in one file, `public/validation_settings.json`, published with the site. Every
+device reads it when the app opens and keeps a copy for offline use; the Python scripts read the
+same file. There is no database and no sign-in.
 
-Approved changes to both settings sets save automatically to Lovable Cloud. The Settings screen shows
-the saving result and offers retry when sharing fails. Other devices receive the shared settings;
-offline validation uses the cached copy on the device, while editing requires verified online access.
-Download remains available to everyone; transfer `validation_settings.json` to the desktop scripts.
-Uploaded workbooks and data-entry drafts stay on the device and are never saved to Cloud.
+Everyone can read the settings. To change them, open Settings and enter the settings password (the
+first editor creates it). Changes apply in that browser tab only until they are published:
+
+1. Change the settings, then choose **Download settings file**.
+2. On GitHub open the `public` folder, choose **Add file → Upload files**, drop the downloaded
+   `validation_settings.json` and commit. The site republishes itself in a minute or two.
+
+The password is kept inside the file as a scrambled check value. It stops accidental and casual
+edits in the app; anyone allowed to commit to the repository can still change the file directly.
 
 ## Sieving validation
 

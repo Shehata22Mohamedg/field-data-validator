@@ -1,31 +1,63 @@
 import { normalizeSettings, type Settings } from "@/lib/validation/engine";
 import { normalizeSievingSettings, type SievingSettings } from "@/lib/sieving/engine";
+import { validLock, type SettingsLock } from "@/lib/settings-lock";
+import { appPath } from "@/lib/app-path";
 
-export const SETTINGS_CACHE_KEY = "field-settings.shared-cache.v1";
+/** The one settings file published with the site; the Python scripts read the same file. */
+export const SETTINGS_FILE_NAME = "validation_settings.json";
+export const SETTINGS_CACHE_KEY = "field-settings.file-cache.v1";
 
 export interface SettingsSnapshot {
   settings: Settings;
   sieving: SievingSettings;
-  updatedAt: string | null;
+  /** null until a password has been created for the file */
+  lock: SettingsLock | null;
 }
 
-/** Parse the last shared copy kept for offline use; corrupt or unavailable data falls back to defaults. */
+/** Read a settings file: field settings at the top level, sieving under "sieving", password under "lock". */
+export function parseSettingsFile(raw: unknown): SettingsSnapshot {
+  const has = (key: string): unknown =>
+    typeof raw === "object" && raw !== null && key in raw
+      ? (raw as Record<string, unknown>)[key]
+      : null;
+  const lock = has("lock");
+  return {
+    settings: normalizeSettings(raw),
+    sieving: normalizeSievingSettings(has("sieving")),
+    lock: validLock(lock) ? { salt: lock.salt, digest: lock.digest } : null,
+  };
+}
+
+export function buildSettingsFile(snapshot: SettingsSnapshot): string {
+  return JSON.stringify(
+    {
+      ...snapshot.settings,
+      sieving: snapshot.sieving,
+      ...(snapshot.lock ? { lock: snapshot.lock } : {}),
+    },
+    null,
+    1,
+  );
+}
+
+/** Parse the last published copy kept for offline use; unreadable data falls back to defaults. */
 export function parseSettingsCache(raw: string | null): SettingsSnapshot | null {
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null || !("settings" in value)) return null;
-    return {
-      settings: normalizeSettings(value.settings),
-      sieving: normalizeSievingSettings("sieving" in value ? value.sieving : null),
-      updatedAt:
-        "updatedAt" in value && typeof value.updatedAt === "string" ? value.updatedAt : null,
-    };
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    return parseSettingsFile(value);
   } catch {
     return null;
   }
 }
 
-export function serializeSettingsCache(snapshot: SettingsSnapshot): string {
-  return JSON.stringify(snapshot);
+/** Fetch the settings file published with the site, always asking for the newest copy. */
+export async function fetchSettingsFile(): Promise<SettingsSnapshot> {
+  const response = await fetch(appPath(SETTINGS_FILE_NAME), { cache: "no-store" });
+  if (!response.ok) throw new Error(`Settings file: ${response.status}`);
+  const raw: unknown = await response.json();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    throw new Error("Settings file is not an object");
+  return parseSettingsFile(raw);
 }

@@ -1,94 +1,88 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { passwordDigest, SETTINGS_LOCK_KEY, validLock } from "@/lib/settings-lock";
+import { useValidation } from "@/components/validation-store";
+import { MIN_PASSWORD_LENGTH } from "@/lib/settings-lock";
+import { SETTINGS_FILE_NAME } from "@/lib/settings-cache";
 
-export function SettingsLock({
-  unlocked,
-  onChange,
-}: {
-  unlocked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  const [lock, setLock] = useState<{ salt: string; digest: string } | null>(null);
-  const [ready, setReady] = useState(false);
-  const [password, setPassword] = useState("");
+const input = "mt-1 block rounded-md border border-input bg-background px-3 py-2";
+
+/** Read-only until the password kept inside the settings file is entered. */
+export function SettingsLock({ onDownload }: { onDownload: () => void }) {
+  const { hasPassword, unlocked, unpublished, unlock, setPassword, lockSettings, fileStatus } =
+    useValidation();
+  const [password, setPasswordText] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [changing, setChanging] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    try {
-      const raw: unknown = JSON.parse(localStorage.getItem(SETTINGS_LOCK_KEY) ?? "null");
-      if (validLock(raw)) setLock(raw);
-    } catch {
-      /* settings stay read-only */
-    }
-    setReady(true);
-  }, []);
+  const creating = !hasPassword || (unlocked && changing);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      if (!lock && (password.length < 4 || password !== confirm)) {
-        setError("Use at least 4 characters and enter the same password twice.");
-        return;
-      }
-      if (lock) {
-        if ((await passwordDigest(password, lock.salt)) !== lock.digest) {
-          setError("Incorrect password.");
+      if (creating) {
+        if (password.length < MIN_PASSWORD_LENGTH || password !== confirm) {
+          setError(
+            `Use at least ${MIN_PASSWORD_LENGTH} characters and enter the same password twice.`,
+          );
           return;
         }
-      } else {
-        const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join("");
-        const next = { salt, digest: await passwordDigest(password, salt) };
-        localStorage.setItem(SETTINGS_LOCK_KEY, JSON.stringify(next));
-        setLock(next);
+        await setPassword(password);
+        setChanging(false);
+      } else if (!(await unlock(password))) {
+        setError("Incorrect password.");
+        return;
       }
-      setPassword("");
+      setPasswordText("");
       setConfirm("");
-      onChange(true);
     } catch {
-      setError("Could not access this device’s password storage. Settings remain read-only.");
+      setError("The password could not be checked on this device. Settings remain read-only.");
     } finally {
       setBusy(false);
     }
   }
+
   return (
     <section className="mb-6 rounded-md border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold">Settings are {unlocked ? "unlocked" : "read-only"}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Offline editing lock on this device only. Settings remain visible; this is not secure
-            access protection.
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+            Everyone can read the settings. Changing them needs the settings password.
+            {fileStatus === "offline" && " The site’s settings file cannot be reached, so the last copy kept on this device is in use."}
           </p>
         </div>
         {unlocked && (
-          <Button variant="outline" onClick={() => onChange(false)}>
-            Lock settings
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setChanging(!changing)}>
+              {changing ? "Keep password" : "Change password"}
+            </Button>
+            <Button variant="outline" onClick={lockSettings}>
+              Lock settings
+            </Button>
+          </div>
         )}
       </div>
-      {ready && !unlocked && (
+      {fileStatus !== "loading" && (!unlocked || changing) && (
         <form onSubmit={(e) => void submit(e)} className="mt-4 flex flex-wrap items-end gap-3">
           <label className="text-sm">
-            {lock ? "Settings password" : "Create settings password"}
+            {creating ? "New settings password" : "Settings password"}
             <input
-              className="mt-1 block rounded-md border border-input bg-background px-3 py-2"
+              className={input}
               type="password"
-              autoComplete={lock ? "current-password" : "new-password"}
+              autoComplete={creating ? "new-password" : "current-password"}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => setPasswordText(e.target.value)}
               required
             />
           </label>
-          {!lock && (
+          {creating && (
             <label className="text-sm">
               Confirm settings password
               <input
-                className="mt-1 block rounded-md border border-input bg-background px-3 py-2"
+                className={input}
                 type="password"
                 autoComplete="new-password"
                 value={confirm}
@@ -97,13 +91,26 @@ export function SettingsLock({
               />
             </label>
           )}
-          <Button disabled={busy}>{lock ? "Unlock settings" : "Set password and unlock"}</Button>
+          <Button disabled={busy}>
+            {creating ? (changing ? "Save new password" : "Set password and unlock") : "Unlock settings"}
+          </Button>
         </form>
       )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
+      )}
+      {unpublished && (
+        <div role="status" className="mt-4 rounded-md border border-border bg-muted p-3 text-sm">
+          <p>
+            Your changes work in this browser tab only. To give them to everyone, download the
+            settings file and replace <strong>public/{SETTINGS_FILE_NAME}</strong> on GitHub.
+          </p>
+          <Button size="sm" className="mt-2" onClick={onDownload}>
+            Download settings file
+          </Button>
+        </div>
       )}
     </section>
   );

@@ -9,8 +9,17 @@ import {
   type ReactNode,
 } from "react";
 
-import { DEFAULT_SETTINGS, type FileInput, type Settings } from "@/lib/validation/engine";
-import { SIEVING_SETTINGS, type SievingSettings } from "@/lib/sieving/engine";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type FileInput,
+  type Settings,
+} from "@/lib/validation/engine";
+import {
+  SIEVING_SETTINGS,
+  normalizeSievingSettings,
+  type SievingSettings,
+} from "@/lib/sieving/engine";
 import { newSheet, type EntrySheet } from "@/lib/entry/sheet";
 import {
   VOICE_LANGUAGES,
@@ -20,12 +29,18 @@ import {
 } from "@/lib/entry/speech";
 import {
   SETTINGS_CACHE_KEY,
+  buildSettingsFile,
+  fetchSettingsFile,
   parseSettingsCache,
-  serializeSettingsCache,
   type SettingsSnapshot,
 } from "@/lib/settings-cache";
-import { loadSharedSettings, saveSharedSettings } from "@/lib/shared-settings";
-import { supabase } from "@/integrations/supabase/client";
+import { makeLock, opensLock, type SettingsLock } from "@/lib/settings-lock";
+
+// Compare in one canonical key order: a loaded file and the embedded defaults order keys differently.
+const fieldKey = (s: Settings) => JSON.stringify(normalizeSettings(s));
+const sievingKey = (s: SievingSettings) => JSON.stringify(normalizeSievingSettings(s));
+const DEFAULT_FIELD_KEY = fieldKey(DEFAULT_SETTINGS);
+const DEFAULT_SIEVING_KEY = sievingKey(SIEVING_SETTINGS);
 
 const DRAFT_KEY = "field-entry.draft.v1";
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -66,12 +81,12 @@ function readDraft(): {
   }
 }
 
-export type SharedSettingsStatus = "loading" | "ready" | "saving" | "saved" | "offline" | "error";
+export type SettingsFileStatus = "loading" | "ready" | "offline";
 
 interface Store {
   settings: Settings;
   setSettings: (next: Settings) => void;
-  /** change the settings on a copy and automatically save the shared version */
+  /** change the settings on a copy; only works once the settings password has been entered */
   update: (change: (draft: Settings) => void) => void;
   isDefault: boolean;
   /** the sieving validator's own settings, kept in the same settings file under "sieving" */
@@ -79,10 +94,21 @@ interface Store {
   setSieving: (next: SievingSettings) => void;
   updateSieving: (change: (draft: SievingSettings) => void) => void;
   isSievingDefault: boolean;
-  sharedStatus: SharedSettingsStatus;
-  sharedError: string;
-  sharedUpdatedAt: string | null;
-  retrySharedSettings: () => void;
+  /** whether the published settings file could be read, or the copy kept on this device is in use */
+  fileStatus: SettingsFileStatus;
+  reloadSettingsFile: () => void;
+  /** the file already has a password */
+  hasPassword: boolean;
+  /** the password was entered in this tab, so settings can be changed */
+  unlocked: boolean;
+  /** changes made here that are not in the published file yet */
+  unpublished: boolean;
+  unlock: (password: string) => Promise<boolean>;
+  /** create the first password, or replace it once unlocked */
+  setPassword: (password: string) => Promise<void>;
+  lockSettings: () => void;
+  /** the full file to download and publish */
+  settingsFile: () => string;
   sievingFiles: FileInput[];
   setSievingFiles: (next: FileInput[] | ((prev: FileInput[]) => FileInput[])) => void;
   files: FileInput[];
@@ -101,57 +127,45 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-// Uploaded files and field drafts never leave the device. Only the two settings sets are shared.
-export function ValidationProvider({
-  children,
-  editor,
-}: {
-  children: ReactNode;
-  /** A verified administrator/settings editor supplied by the auth provider. */
-  editor?: { userId: string; canEdit: boolean } | null;
-}) {
+// Uploaded files and field drafts never leave the device. Settings come from the published file.
+export function ValidationProvider({ children }: { children: ReactNode }) {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [sieving, setSievingState] = useState<SievingSettings>(SIEVING_SETTINGS);
+  const [lock, setLock] = useState<SettingsLock | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [unpublished, setUnpublished] = useState(false);
   const [sievingFiles, setSievingFiles] = useState<FileInput[]>([]);
   const [files, setFiles] = useState<FileInput[]>([]);
   const [entry, setEntryState] = useState<EntrySheet | null>(null);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("english");
   const [voiceQuality, setVoiceQuality] = useState<VoiceQuality>("accurate");
   const [voiceWords, setVoiceWords] = useState("");
-  const [sharedStatus, setSharedStatus] = useState<SharedSettingsStatus>("loading");
-  const [sharedError, setSharedError] = useState("");
-  const [sharedUpdatedAt, setSharedUpdatedAt] = useState<string | null>(null);
-  const [cacheReady, setCacheReady] = useState(false);
-  const [saveRevision, setSaveRevision] = useState(0);
-  const settingsRef = useRef(settings);
-  const sievingRef = useRef(sieving);
-  const revisionRef = useRef(0);
-  const dirtyRef = useRef(false);
+  const [fileStatus, setFileStatus] = useState<SettingsFileStatus>("loading");
+  const editingRef = useRef(false);
   const mountedRef = useRef(true);
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
-  settingsRef.current = settings;
-  sievingRef.current = sieving;
+  editingRef.current = unlocked;
 
   const applySnapshot = useCallback((snapshot: SettingsSnapshot) => {
     setSettingsState(snapshot.settings);
     setSievingState(snapshot.sieving);
-    setSharedUpdatedAt(snapshot.updatedAt);
+    setLock(snapshot.lock);
   }, []);
 
-  const refreshShared = useCallback(async () => {
-    if (dirtyRef.current) return;
+  const reloadSettingsFile = useCallback(async () => {
     try {
-      const remote = await loadSharedSettings();
-      if (!mountedRef.current || dirtyRef.current) return;
-      if (remote) applySnapshot(remote);
-      setSharedStatus("ready");
-      setSharedError("");
+      const published = await fetchSettingsFile();
+      // Never replace what an editor is working on in this tab.
+      if (!mountedRef.current || editingRef.current) return;
+      applySnapshot(published);
+      setFileStatus("ready");
+      try {
+        // Only the published copy is kept for offline use, never unpublished edits.
+        localStorage.setItem(SETTINGS_CACHE_KEY, buildSettingsFile(published));
+      } catch {
+        /* storage full or unavailable: the settings still work in this tab */
+      }
     } catch {
-      if (!mountedRef.current) return;
-      setSharedStatus("offline");
-      setSharedError(
-        "Shared settings cannot be reached. The last copy saved on this device is in use.",
-      );
+      if (mountedRef.current) setFileStatus("offline");
     }
   }, [applySnapshot]);
 
@@ -163,89 +177,11 @@ export function ValidationProvider({
     } catch {
       /* validation still works with the embedded defaults */
     }
-    setCacheReady(true);
-    void refreshShared();
-    const channel = supabase
-      .channel(`shared-settings-${Math.random().toString(36).slice(2)}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "shared_settings", filter: "id=eq.1" },
-        () => void refreshShared(),
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "shared_settings", filter: "id=eq.1" },
-        () => void refreshShared(),
-      )
-      .subscribe();
+    void reloadSettingsFile();
     return () => {
       mountedRef.current = false;
-      supabase.removeChannel(channel);
     };
-  }, [applySnapshot, refreshShared]);
-
-  // Cache the last shared copy for offline validation, without caching uploaded field data.
-  useEffect(() => {
-    if (!cacheReady) return;
-    try {
-      localStorage.setItem(
-        SETTINGS_CACHE_KEY,
-        serializeSettingsCache({ settings, sieving, updatedAt: sharedUpdatedAt }),
-      );
-    } catch {
-      /* storage full or unavailable: settings still live in this tab and online */
-    }
-  }, [settings, sieving, sharedUpdatedAt, cacheReady]);
-
-  const markChanged = useCallback(() => {
-    dirtyRef.current = true;
-    revisionRef.current += 1;
-    setSaveRevision(revisionRef.current);
-  }, []);
-
-  // Signing out or losing permission must not carry an unsent edit into another account.
-  useEffect(() => {
-    if (editor?.canEdit) return;
-    if (dirtyRef.current) {
-      dirtyRef.current = false;
-      revisionRef.current += 1;
-      setSaveRevision(0);
-      void refreshShared();
-    }
-  }, [editor?.canEdit, editor?.userId, refreshShared]);
-
-  // Serialize writes so a slower older request can never overwrite a newer edit.
-  useEffect(() => {
-    if (!saveRevision || !editor?.canEdit || !editor.userId) return;
-    const revision = saveRevision;
-    setSharedStatus("saving");
-    setSharedError("");
-    const timer = setTimeout(() => {
-      const run = async () => {
-        try {
-          const saved = await saveSharedSettings(
-            { settings: settingsRef.current, sieving: sievingRef.current },
-            editor.userId,
-          );
-          if (!mountedRef.current) return;
-          setSharedUpdatedAt(saved.updatedAt);
-          if (revision === revisionRef.current) {
-            dirtyRef.current = false;
-            setSharedStatus("saved");
-            setSharedError("");
-          }
-        } catch {
-          if (!mountedRef.current || revision !== revisionRef.current) return;
-          setSharedStatus("error");
-          setSharedError(
-            "This change is saved on this device but could not be shared. Check your connection and try again.",
-          );
-        }
-      };
-      saveChainRef.current = saveChainRef.current.then(run, run);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [saveRevision, editor?.canEdit, editor?.userId]);
+  }, [applySnapshot, reloadSettingsFile]);
 
   // The unfinished entry sheet stays on this device only; nothing goes online.
   useEffect(() => {
@@ -281,44 +217,50 @@ export function ValidationProvider({
     () => ({
       settings,
       setSettings: (next) => {
-        if (!editor?.canEdit) return;
+        if (!unlocked) return;
         setSettingsState(next);
-        markChanged();
+        setUnpublished(true);
       },
       update: (change) => {
-        if (!editor?.canEdit) return;
+        if (!unlocked) return;
         const draft = structuredClone(settings);
         change(draft);
         setSettingsState(draft);
-        markChanged();
+        setUnpublished(true);
       },
-      isDefault: JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS),
+      isDefault: fieldKey(settings) === DEFAULT_FIELD_KEY,
       sieving,
       setSieving: (next) => {
-        if (!editor?.canEdit) return;
+        if (!unlocked) return;
         setSievingState(next);
-        markChanged();
+        setUnpublished(true);
       },
       updateSieving: (change) => {
-        if (!editor?.canEdit) return;
+        if (!unlocked) return;
         const draft = structuredClone(sieving);
         change(draft);
         setSievingState(draft);
-        markChanged();
+        setUnpublished(true);
       },
-      isSievingDefault: JSON.stringify(sieving) === JSON.stringify(SIEVING_SETTINGS),
-      sharedStatus,
-      sharedError,
-      sharedUpdatedAt,
-      retrySharedSettings: () => {
-        if (dirtyRef.current && editor?.canEdit && editor.userId) {
-          revisionRef.current += 1;
-          setSaveRevision(revisionRef.current);
-        } else {
-          dirtyRef.current = false;
-          void refreshShared();
-        }
+      isSievingDefault: sievingKey(sieving) === DEFAULT_SIEVING_KEY,
+      fileStatus,
+      reloadSettingsFile: () => void reloadSettingsFile(),
+      hasPassword: lock !== null,
+      unlocked,
+      unpublished,
+      unlock: async (password) => {
+        if (!lock || !(await opensLock(lock, password))) return false;
+        setUnlocked(true);
+        return true;
       },
+      setPassword: async (password) => {
+        if (lock && !unlocked) return;
+        setLock(await makeLock(password));
+        setUnlocked(true);
+        setUnpublished(true);
+      },
+      lockSettings: () => setUnlocked(false),
+      settingsFile: () => buildSettingsFile({ settings, sieving, lock }),
       files,
       setFiles,
       sievingFiles,
@@ -342,13 +284,11 @@ export function ValidationProvider({
       voiceLanguage,
       voiceQuality,
       voiceWords,
-      sharedStatus,
-      sharedError,
-      sharedUpdatedAt,
-      markChanged,
-      refreshShared,
-      editor?.canEdit,
-      editor?.userId,
+      fileStatus,
+      lock,
+      unlocked,
+      unpublished,
+      reloadSettingsFile,
     ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

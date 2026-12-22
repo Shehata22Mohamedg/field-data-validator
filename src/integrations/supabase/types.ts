@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      settings_password: {
+        Row: {
+          id: number
+          password_hash: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          password_hash: string
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          password_hash?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       shared_settings: {
         Row: {
           field_settings: NonNullable<Json>

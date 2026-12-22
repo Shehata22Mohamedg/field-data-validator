@@ -13,7 +13,6 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ValidationProvider } from "../components/validation-store";
-import { SettingsAuthProvider, useSettingsAuth } from "../components/settings-auth";
 import { Toaster } from "../components/ui/sonner";
 import { registerOfflineSupport } from "../lib/register-sw";
 import { appPath } from "../lib/app-path";
@@ -147,19 +146,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <SettingsAuthProvider>
-        <SettingsValidation />
-      </SettingsAuthProvider>
+      <ValidationProvider>
+        <Outlet />
+        <Toaster position="top-center" richColors />
+      </ValidationProvider>
     </QueryClientProvider>
-  );
-}
-
-function SettingsValidation() {
-  const { user, canEdit } = useSettingsAuth();
-  return (
-    <ValidationProvider editor={user ? { userId: user.id, canEdit } : null}>
-      <Outlet />
-      <Toaster position="top-center" richColors />
-    </ValidationProvider>
   );
 }

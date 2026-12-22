@@ -8,6 +8,20 @@
       "when": 1797937804079,
       "tag": "0000_create_shared_settings_and_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797942779292,
+      "tag": "0001_settings_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797942938266,
+      "tag": "0002_close_settings_database",
+      "breakpoints": true
     }
   ]
 }
