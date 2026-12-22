@@ -6,6 +6,12 @@ export async function passwordDigest(password: string, salt: string): Promise<st
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 export function validLock(value: unknown): value is { salt: string; digest: string } {
-  return typeof value === "object" && value !== null && "salt" in value && "digest" in value
-    && typeof value.salt === "string" && /^[a-f0-9]{64}$/.test(String(value.digest));
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "salt" in value &&
+    "digest" in value &&
+    typeof value.salt === "string" &&
+    /^[a-f0-9]{64}$/.test(String(value.digest))
+  );
 }

@@ -40,7 +40,7 @@ The rules live twice and must stay identical: `src/lib/validation/engine.ts` and
 
 ## Publish on GitHub Pages
 
-The workflow `.github/workflows/github-pages.yml` builds the actual app, renders all three screens
+The workflow `.github/workflows/github-pages.yml` builds the actual app, renders all public screens
 as static HTML in `.output/public`, adds the service worker generated in `dist/client`, and uploads
 **only `.output/public`**. It replaces the Jekyll workflow that published the README. The repository
 path is detected automatically using GitHub Pages metadata; no keys or paid AI service are required
@@ -54,7 +54,7 @@ for the app's on-device voice notes.
    then press **Run workflow**. Future pushes to the default branch run it automatically.
 5. Wait for both **build** and **deploy** to turn green. Open the website link shown by the
    deploy job or **Settings → Pages → Visit site**.
-6. Test **Validate**, **Data entry** and **Settings**, and refresh each page. In Data entry,
+6. Test **Validate**, **Data entry**, **Sieving validation** and **Settings**, and refresh each page. In Data entry,
    import a workbook, edit a cell and export it again.
 7. For field use, open the site online on the actual device first. Open Data entry and prepare
    voice notes (Most accurate downloads about 250 MB), then test again with airplane mode on.
@@ -77,6 +77,29 @@ For a local static-build check at a sample repository prefix:
 GITHUB_PAGES=true VITE_APP_BASE_PATH=/field-data/ bun run build
 ```
 
-The output must contain `index.html`, `entry/index.html`, and `settings/index.html` under
+The output must contain `index.html`, `entry/index.html`, `sieving/index.html`, and `settings/index.html` under
 `.output/public`, and `sw.js` under `dist/client`. The workflow copies the service worker into the
 Pages artifact. Normal development and other hosting retain the existing server-rendered setup.
+
+## Settings editing lock
+
+Settings are visible but read-only until unlocked. On each device, open Settings, create and
+confirm an editing password, then unlock to change values, import settings or reset defaults.
+Download remains available while locked. Leaving Settings or refreshing locks editing again.
+The password verifier is kept only on that device; settings still persist only through exported
+settings files. This is a casual-editing deterrent, not authentication: it does not hide content
+or stop someone with browser tools. It does not distribute one password across devices.
+
+## Sieving validation
+
+Upload daily tracking workbooks under Sieving validation. The rules mirror the supplied
+`scripts/sieving-validation.py`, including the sheet name, row 7 headers and aliases, mandatory
+fields, permit and personnel lists, duration and weight ranges, real Excel dates, sample ID
+sequence gaps, duplicates within and across files, and file/data consistency. A workbook's
+Look Up lists override supplied lists. QAQC insertion checks are disabled in the supplied defaults.
+
+Export the report for Summary, By geologist, Row by row, Issues and Duplicates tabs, or export
+combined data. Scores pool cells and setup checks, using the same 20/80 weights and 25% warning
+cost as the desktop script. Uploaded workbooks stay in the open screen; export before leaving
+or refreshing. The desktop script retains the user's original Windows folder/output paths;
+adjust those paths before running it on another computer.

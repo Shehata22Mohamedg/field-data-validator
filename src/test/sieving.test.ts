@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { SIEVING_SETTINGS, validateSieving, parseSievingName } from "@/lib/sieving/engine";
+import { dateToSerial, type FileInput, type Cell } from "@/lib/validation/engine";
+const date = dateToSerial(2026, 12, 22)!;
+const cell = (v: string | number | null, isDate = false): Cell => ({ v, isDate });
+function fixture(
+  changes: Record<string, string | number | null> = {},
+  name = "22122026_Sieving Tracking Sheet_PR3419_MK.xlsx",
+): FileInput {
+  const values: Record<string, string | number | null> = {
+    Permit: 3419,
+    SampleID: 1000001,
+    Sample_Type: "SOF",
+    Sieved_Status: "Yes",
+    Technician: "Abdellahi",
+    Field_Geologist: "Moctar Keïta",
+    Sieving_Duration: 30,
+    XRF_Weight: 50,
+    Sample_Weight_g: 150,
+    Date: date,
+    ...changes,
+  };
+  return {
+    fileName: name,
+    sheets: [
+      {
+        name: SIEVING_SETTINGS.sheetName,
+        rows: [
+          ...Array.from({ length: 6 }, () => []),
+          SIEVING_SETTINGS.columns.map((c) => cell(c.label)),
+          SIEVING_SETTINGS.columns.map((c) =>
+            cell(values[c.key] ?? null, c.key === "Date" && typeof values[c.key] === "number"),
+          ),
+        ],
+      },
+    ],
+  };
+}
+const validate = (f: FileInput) => validateSieving([f], date)[0]!;
+const messages = (f: FileInput) => validate(f).rows.flatMap((r) => r.issues.map((i) => i.message));
+describe("Sieving rules from the supplied desktop script", () => {
+  it("valid sheet receives full accuracy", () => {
+    const r = validate(fixture());
+    expect(r.errorCount).toBe(0);
+    expect(r.warningCount).toBe(0);
+    expect(r.accuracy).toBe(100);
+    expect(r.cellsChecked).toBe(10);
+  });
+  it.each([
+    [{ Permit: null }, "Permit is required for SOF"],
+    [{ SampleID: "123" }, "SampleID “123” must be a 7-digit number"],
+    [{ Sample_Type: "sof" }, "“sof” must be written exactly “SOF”"],
+    [{ Sample_Type: "OTHER" }, "“OTHER” is not an allowed Sample Type (SOF, SOC, STD, BLK, DUP)"],
+    [{ Sieved_Status: "yes" }, "Sieved Status “yes” must be “Yes” or “No”"],
+    [{ Technician: "Other" }, "Responisble Technician “Other” is not in the technician list"],
+    [{ Field_Geologist: "Other" }, "Field Geologist “Other” is not in the geologist list"],
+    [{ Permit: 9999 }, "Permit 9999 is not in the permit list"],
+    [{ Sieving_Duration: 121 }, "Sieving Duration 121 is outside the 5–120 range"],
+    [{ XRF_Weight: 0 }, "XRF Weight must be greater than 0"],
+    [{ Sample_Weight_g: 251 }, "Sample Weight 251 g is outside the 100–250 g range"],
+    [{ Date: "22/12/2026" }, "Date must be a real Excel date (dd/mm/yyyy), not text"],
+    [{ Date: date + 1 }, "Date 23/12/2026 is in the future"],
+    [{ Technician: "Abdellahi " }, "Responisble Technician has leading or trailing spaces"],
+  ] as [Record<string, string | number | null>, string][])("checks %j", (change, msg) => {
+    expect(messages(fixture(change))).toContain(msg);
+  });
+  it("a warning costs 25% of one checked cell", () => {
+    const r = validate(fixture({ Sieving_Duration: 121 }));
+    expect(r.dataScore).toBe(97.5);
+    expect(r.accuracy).toBe(98);
+  });
+  it("handles lookup overrides", () => {
+    const f = fixture({ Technician: "Custom" });
+    f.sheets.push({ name: "Look Up", rows: [[cell("Technician")], [cell("Custom")]] });
+    expect(messages(f)).not.toContain(
+      "Responisble Technician “Custom” is not in the technician list",
+    );
+  });
+  it("accepts header aliases", () => {
+    const f = fixture();
+    f.sheets[0]!.rows[6]![4] = cell("Responsible Technician");
+    expect(validate(f).errorCount).toBe(0);
+  });
+  it("warns on sample ID gaps and rejects duplicates", () => {
+    const f = fixture();
+    const next = fixture({ SampleID: 1000003 }).sheets[0]!.rows[7]!;
+    f.sheets[0]!.rows.push(next, next);
+    expect(messages(f)).toContain("SampleID jumps from 1000001 to 1000003; explain the gap");
+    expect(messages(f)).toContain("SampleID 1000003 already used in row 9");
+  });
+  it("cross-file duplicates affect both occurrences", () => {
+    const r = validateSieving(
+      [fixture(), fixture({}, "22122026_Sieving Tracking Sheet_PR3419_MK-copy.xlsx")],
+      date,
+    );
+    expect(r.every((s) => s.rows[0]!.issues.some((i) => i.rule === "Duplicates"))).toBe(true);
+  });
+  it("checks differing geologists and dates", () => {
+    const f = fixture();
+    f.sheets[0]!.rows.push(
+      fixture({ Field_Geologist: "Med Vall", Date: date - 1, SampleID: 1000002 }).sheets[0]!
+        .rows[7]!,
+    );
+    expect(messages(f)).toContain(
+      "Field Geologist “Med Vall” differs from the rest of the sheet (“Moctar Keïta”)",
+    );
+    expect(messages(f)).toContain(
+      "Date 21/12/2026 differs from the rest of the sheet (22/12/2026)",
+    );
+  });
+  it("detects wrong header row and sheet name", () => {
+    const f = fixture();
+    f.sheets[0]!.name = "Wrong";
+    f.sheets[0]!.rows.shift();
+    expect(validate(f).fileIssues.map((i) => i.message)).toContain(
+      "Column names are in row 6; they must be in row 7",
+    );
+  });
+  it("rejects no-data workbooks", () => {
+    const f = fixture();
+    f.sheets[0]!.rows = [];
+    expect(validate(f).fileIssues.map((i) => i.message)).toContain(
+      "No sheet with the Permit and SampleID column names was found in this file",
+    );
+  });
+  it("parses seven-digit filename dates", () => {
+    expect(parseSievingName("2122026_Seiving Tracking Sheet_PR3419_MK.xlsx").date).toBe(
+      dateToSerial(2026, 12, 2),
+    );
+  });
+});
