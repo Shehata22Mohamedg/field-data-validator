@@ -1,40 +1,27 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useValidation } from "@/components/validation-store";
-import { MIN_PASSWORD_LENGTH } from "@/lib/settings-lock";
 import { SETTINGS_FILE_NAME } from "@/lib/settings-cache";
 
 const input = "mt-1 block rounded-md border border-input bg-background px-3 py-2";
 
-/** Read-only until the password kept inside the settings file is entered. */
+/** Read-only until the one password kept inside the settings file is entered; the app never creates or changes it. */
 export function SettingsLock({ onDownload }: { onDownload: () => void }) {
-  const { hasPassword, unlocked, unpublished, unlock, setPassword, lockSettings, fileStatus } =
-    useValidation();
-  const [password, setPasswordText] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const { hasPassword, unlocked, unpublished, unlock, lockSettings, fileStatus } = useValidation();
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const creating = !hasPassword;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      if (creating) {
-        if (password.length < MIN_PASSWORD_LENGTH || password !== confirm) {
-          setError(
-            `Use at least ${MIN_PASSWORD_LENGTH} characters and enter the same password twice.`,
-          );
-          return;
-        }
-        await setPassword(password);
-      } else if (!(await unlock(password))) {
+      if (!(await unlock(password))) {
         setError("Incorrect password.");
         return;
       }
-      setPasswordText("");
-      setConfirm("");
+      setPassword("");
     } catch {
       setError("The password could not be checked on this device. Settings remain read-only.");
     } finally {
@@ -49,10 +36,12 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
           <h2 className="font-semibold">Settings are {unlocked ? "unlocked" : "read-only"}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Everyone can read the settings. Changing them needs the one settings password, which
-            cannot be changed in the app.
-            {creating && fileStatus !== "loading" &&
-              " The settings file has no password yet: set it once here, then publish the file."}
-            {fileStatus === "offline" && " The site’s settings file cannot be reached, so the last copy kept on this device is in use."}
+            cannot be created or changed in the app.
+            {!hasPassword &&
+              fileStatus !== "loading" &&
+              " The settings file has no password yet, so the settings cannot be changed."}
+            {fileStatus === "offline" &&
+              " The site’s settings file cannot be reached, so the last copy kept on this device is in use."}
           </p>
         </div>
         {unlocked && (
@@ -61,35 +50,20 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
           </Button>
         )}
       </div>
-      {fileStatus !== "loading" && !unlocked && (
+      {fileStatus !== "loading" && hasPassword && !unlocked && (
         <form onSubmit={(e) => void submit(e)} className="mt-4 flex flex-wrap items-end gap-3">
           <label className="text-sm">
-            {creating ? "New settings password" : "Settings password"}
+            Settings password
             <input
               className={input}
               type="password"
-              autoComplete={creating ? "new-password" : "current-password"}
+              autoComplete="current-password"
               value={password}
-              onChange={(e) => setPasswordText(e.target.value)}
+              onChange={(e) => setPassword(e.target.value)}
               required
             />
           </label>
-          {creating && (
-            <label className="text-sm">
-              Confirm settings password
-              <input
-                className={input}
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                required
-              />
-            </label>
-          )}
-          <Button disabled={busy}>
-            {creating ? "Set password and unlock" : "Unlock settings"}
-          </Button>
+          <Button disabled={busy}>Unlock settings</Button>
         </form>
       )}
       {error && (

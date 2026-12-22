@@ -62,8 +62,7 @@ describe("password-protected settings file", () => {
     expect(file.sieving.sheetName).toBe("Changed Sieving");
     expect(file.lock).not.toBeNull();
     // the one password cannot be replaced in the app, even after unlocking
-    await act(async () => result.current.setPassword("another password"));
-    expect(parseSettingsFile(JSON.parse(result.current.settingsFile())).lock).toEqual(file.lock);
+    expect("setPassword" in result.current).toBe(false);
     act(() => result.current.lockSettings());
     await act(async () => void (opened = await result.current.unlock("another password")));
     expect(opened).toBe(false);
@@ -71,7 +70,7 @@ describe("password-protected settings file", () => {
     expect(localStorage.getItem("field-settings.file-cache.v1")).toContain("Published Field");
   });
 
-  it("lets the first editor create the password when the file has none", async () => {
+  it("stays read-only when the file has no password, with no way to create one in the app", async () => {
     await publish(false);
     const { result } = renderHook(() => useValidation(), { wrapper });
     await waitFor(() => expect(result.current.fileStatus).toBe("ready"));
@@ -79,9 +78,11 @@ describe("password-protected settings file", () => {
     expect(result.current.isSievingDefault).toBe(true);
     act(() => result.current.update((draft) => void (draft.sheetName = "Not allowed")));
     expect(result.current.settings.sheetName).toBe("Published Field");
-    await act(async () => result.current.setPassword("test only password"));
-    expect(result.current.unlocked).toBe(true);
-    expect(parseSettingsFile(JSON.parse(result.current.settingsFile())).lock).not.toBeNull();
+    let opened = true;
+    await act(async () => void (opened = await result.current.unlock("test only password")));
+    expect(opened).toBe(false);
+    expect(result.current.unlocked).toBe(false);
+    expect(parseSettingsFile(JSON.parse(result.current.settingsFile())).lock).toBeNull();
   });
 
   it("uses the copy kept on the device when the site cannot be reached", async () => {

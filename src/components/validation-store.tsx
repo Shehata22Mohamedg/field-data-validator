@@ -34,7 +34,7 @@ import {
   parseSettingsCache,
   type SettingsSnapshot,
 } from "@/lib/settings-cache";
-import { makeLock, opensLock, type SettingsLock } from "@/lib/settings-lock";
+import { opensLock, type SettingsLock } from "@/lib/settings-lock";
 
 // Compare in one canonical key order: a loaded file and the embedded defaults order keys differently.
 const fieldKey = (s: Settings) => JSON.stringify(normalizeSettings(s));
@@ -104,8 +104,6 @@ interface Store {
   /** changes made here that are not in the published file yet */
   unpublished: boolean;
   unlock: (password: string) => Promise<boolean>;
-  /** create the one password, only while the file has none; it can never be replaced in the app */
-  setPassword: (password: string) => Promise<void>;
   lockSettings: () => void;
   /** the full file to download and publish */
   settingsFile: () => string;
@@ -252,12 +250,6 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
         if (!lock || !(await opensLock(lock, password))) return false;
         setUnlocked(true);
         return true;
-      },
-      setPassword: async (password) => {
-        if (lock) return;
-        setLock(await makeLock(password));
-        setUnlocked(true);
-        setUnpublished(true);
       },
       lockSettings: () => setUnlocked(false),
       settingsFile: () => buildSettingsFile({ settings, sieving, lock }),

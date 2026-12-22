@@ -88,8 +88,9 @@ device reads it when the app opens and keeps a copy for offline use; the Python 
 same file. There is no database and no sign-in.
 
 Everyone can read the settings. To change them, open Settings and enter the settings password. There is
-one password for everyone and the app has no way to change it: it is set once, while the file has
-none, and after that only replacing the file on GitHub can change it. Changes apply in that browser tab only until they are published:
+one password for everyone and the app has no way to change it: it is written into the
+file by `scripts/set_settings_password.py` (run it with the password in the `SETTINGS_PASSWORD`
+environment variable), never by the app. Changes apply in that browser tab only until they are published:
 
 1. Change the settings, then choose **Download settings file**.
 2. On GitHub open the `public` folder, choose **Add file → Upload files**, drop the downloaded
