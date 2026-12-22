@@ -187,4 +187,16 @@ describe("Sieving rules from the supplied desktop script", () => {
       SIEVING_SETTINGS,
     );
   });
+  it("Jonathan KOMLA NYADZI is a geologist and files may carry JN or JKN", () => {
+    const geo = { Field_Geologist: "Jonathan KOMLA NYADZI" };
+    for (const who of ["JN", "JKN"])
+      expect(
+        validate(fixture(geo, `22122026_Sieving_Tracking_Sheet_PR3419_${who}.xlsx`)).errorCount,
+      ).toBe(0);
+    expect(
+      validate(fixture(geo, "22122026_Sieving_Tracking_Sheet_PR3419_MK.xlsx")).fileIssues.map(
+        (i) => i.message,
+      ),
+    ).toEqual(["File name says initials MK, the sheet says Jonathan KOMLA NYADZI (initials JKN)"]);
+  });
 });

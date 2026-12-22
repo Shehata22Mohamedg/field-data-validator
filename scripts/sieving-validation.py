@@ -129,6 +129,7 @@ DEFAULT_SETTINGS = {
             "Moctar Keïta", "Mohamed Elbehairy", "Mawa El Aghib",
             "Isselkou Djiedje", "Abdoulay Ba", "Med Vall", "Dahane",
             "Alassane Dembele", "Ahmed Youssouf", "Sid'ahmed Diya",
+            "Jonathan KOMLA NYADZI",
         ],
         "Permit": [
             "3446", "3833", "3829", "3557", "3531", "3836", "3835",
@@ -734,7 +735,8 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today, lo
     most_geo = most_common(data_geos)
     if parsed["initials"] and most_geo:
         derived = derive_initials(most_geo)
-        if derived and parsed["initials"] != derived:
+        # a name of three or more words may also be shortened to its first and last initials (JKN or JN)
+        if derived and parsed["initials"] not in (derived, derived[0] + derived[-1]):
             file_issue(
                 "error", R_FILE_VS_DATA,
                 f"File name says initials {parsed['initials']}, "

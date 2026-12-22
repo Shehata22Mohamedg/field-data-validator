@@ -455,7 +455,14 @@ export function validateSieving(
           `File name says permit ${parsed.permit}, the sheet says ${mostPermit}`,
           mostPermit,
         );
-      if (parsed.initials && mostGeo && initials(mostGeo) && parsed.initials !== initials(mostGeo))
+      // a name of three or more words may also be shortened to its first and last initials (JKN or JN)
+      const derived = initials(mostGeo);
+      if (
+        parsed.initials &&
+        derived &&
+        parsed.initials !== derived &&
+        parsed.initials !== `${derived[0]}${derived.at(-1)}`
+      )
         fi(
           "error",
           RULES.fileVsData,
