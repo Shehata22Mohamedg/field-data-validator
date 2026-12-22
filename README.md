@@ -103,3 +103,9 @@ combined data. Scores pool cells and setup checks, using the same 20/80 weights 
 cost as the desktop script. Both validators share the same upload area, totals, accuracy bars, summary tables and row filters.
 Uploaded workbooks stay in the open app when switching tabs; export before refreshing or closing. The desktop script retains the user's original Windows folder/output paths;
 adjust those paths before running it on another computer.
+
+Sieving has its own settings under **Settings → Sieving tracking**: file name title, sheet names, header
+row, columns and accepted spellings, dropdown lists, required fields by sample type, limits, QAQC
+positions, accuracy weights and each check's mode. They are saved in the same `validation_settings.json`
+under `sieving`; `python scripts/sieving-validation.py [folder]` reads that file from the folder or from
+beside the script. The standard file name is `DDMMYYYY_Sieving_Tracking_Sheet_PR<permit>_<INITIALS>.xlsx`.

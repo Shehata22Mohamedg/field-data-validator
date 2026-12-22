@@ -1,5 +1,9 @@
 {
   "version": 1,
+  "fileName": {
+    "title": "Sieving_Tracking_Sheet",
+    "permitPrefix": "PR"
+  },
   "sheetName": "Sieving Tracking Sheet",
   "lookupSheetName": "Look Up",
   "headerRow": 7,
@@ -124,7 +128,7 @@
       "Hicham"
     ],
     "Field_Geologist": [
-      "Moctar Ke\u00efta",
+      "Moctar Keïta",
       "Mohamed Elbehairy",
       "Mawa El Aghib",
       "Isselkou Djiedje",

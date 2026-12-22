@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { DEFAULT_SETTINGS, type FileInput, type Settings } from "@/lib/validation/engine";
+import { SIEVING_SETTINGS, type SievingSettings } from "@/lib/sieving/engine";
 import { newSheet, type EntrySheet } from "@/lib/entry/sheet";
 import {
   VOICE_LANGUAGES,
@@ -54,6 +55,11 @@ interface Store {
   /** change the settings on a copy */
   update: (change: (draft: Settings) => void) => void;
   isDefault: boolean;
+  /** the sieving validator's own settings, kept in the same settings file under "sieving" */
+  sieving: SievingSettings;
+  setSieving: (next: SievingSettings) => void;
+  updateSieving: (change: (draft: SievingSettings) => void) => void;
+  isSievingDefault: boolean;
   sievingFiles: FileInput[];
   setSievingFiles: (next: FileInput[] | ((prev: FileInput[]) => FileInput[])) => void;
   files: FileInput[];
@@ -75,6 +81,7 @@ const Ctx = createContext<Store | null>(null);
 // Settings, uploaded files and the entry sheet live here so they survive moving between screens.
 export function ValidationProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [sieving, setSieving] = useState<SievingSettings>(SIEVING_SETTINGS);
   const [sievingFiles, setSievingFiles] = useState<FileInput[]>([]);
   const [files, setFiles] = useState<FileInput[]>([]);
   const [entry, setEntryState] = useState<EntrySheet | null>(null);
@@ -119,6 +126,14 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
         setSettings(draft);
       },
       isDefault: settings === DEFAULT_SETTINGS,
+      sieving,
+      setSieving,
+      updateSieving: (change) => {
+        const draft = structuredClone(sieving);
+        change(draft);
+        setSieving(draft);
+      },
+      isSievingDefault: sieving === SIEVING_SETTINGS,
       files,
       setFiles,
       sievingFiles,
@@ -133,7 +148,7 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
       voiceWords,
       setVoiceWords,
     }),
-    [settings, files, sievingFiles, entry, voiceLanguage, voiceQuality, voiceWords],
+    [settings, sieving, files, sievingFiles, entry, voiceLanguage, voiceQuality, voiceWords],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

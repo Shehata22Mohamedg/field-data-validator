@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { SIEVING_SETTINGS, validateSieving, parseSievingName } from "@/lib/sieving/engine";
+import {
+  SIEVING_SETTINGS,
+  validateSieving,
+  parseSievingName,
+  normalizeSievingSettings,
+} from "@/lib/sieving/engine";
 import { dateToSerial, type FileInput, type Cell } from "@/lib/validation/engine";
 const date = dateToSerial(2026, 12, 22)!;
 const cell = (v: string | number | null, isDate = false): Cell => ({ v, isDate });
 function fixture(
   changes: Record<string, string | number | null> = {},
-  name = "22122026_Sieving Tracking Sheet_PR3419_MK.xlsx",
+  name = "22122026_Sieving_Tracking_Sheet_PR3419_MK.xlsx",
 ): FileInput {
   const values: Record<string, string | number | null> = {
     Permit: 3419,
@@ -90,7 +95,7 @@ describe("Sieving rules from the supplied desktop script", () => {
   });
   it("cross-file duplicates affect both occurrences", () => {
     const r = validateSieving(
-      [fixture(), fixture({}, "22122026_Sieving Tracking Sheet_PR3419_MK-copy.xlsx")],
+      [fixture(), fixture({}, "22122026_Sieving_Tracking_Sheet_PR3419_MK-copy.xlsx")],
       date,
     );
     expect(r.every((s) => s.rows[0]!.issues.some((i) => i.rule === "Duplicates"))).toBe(true);
@@ -126,6 +131,60 @@ describe("Sieving rules from the supplied desktop script", () => {
   it("parses seven-digit filename dates", () => {
     expect(parseSievingName("2122026_Seiving Tracking Sheet_PR3419_MK.xlsx").date).toBe(
       dateToSerial(2026, 12, 2),
+    );
+  });
+  it("standard file name separates the title with underscores, not spaces", () => {
+    expect(validate(fixture()).fileIssues).toEqual([]);
+    const spaced = validate(fixture({}, "22122026_Sieving Tracking Sheet_PR3419_MK.xlsx"));
+    expect(spaced.fileIssues.map((i) => i.message)).toEqual([
+      "“22122026_Sieving Tracking Sheet_PR3419_MK.xlsx” is close but not exact: use DDMMYYYY_Sieving_Tracking_Sheet_PR<permit>_<INITIALS>.xlsx (e.g. 06122026_Sieving_Tracking_Sheet_PR3829_SD.xlsx)",
+    ]);
+  });
+  it("default columns are the fourteen sieving columns in order", () => {
+    expect(SIEVING_SETTINGS.columns.map((c) => c.label)).toEqual([
+      "Permit",
+      "SampleID",
+      "Sample Type",
+      "Sieved Status (Yes/No)",
+      "Responisble Technician",
+      "Field Geologist",
+      "Sieving Duration",
+      "XRF Weight",
+      "Sample Weight (g)",
+      "Date",
+      "Sample Location",
+      "SOF Box Number",
+      "XRF Box Number",
+      "Comment",
+    ]);
+  });
+  it("follows customized settings: title, limits, lists, required fields and check modes", () => {
+    const custom = normalizeSievingSettings({
+      fileName: { title: "Sieve Log" },
+      limits: { durationMax: 200 },
+      lists: { Technician: ["Custom"] },
+      requirements: { Sample_Location: "RRRRR" },
+      rules: { range: "off", codeList: "warning" },
+    });
+    expect(custom.limits.durationMin).toBe(5);
+    const run = (f: FileInput) => validateSieving([f], date, custom)[0]!;
+    const ok = run(
+      fixture(
+        { Technician: "Custom", Sieving_Duration: 150, Sample_Location: "Camp" },
+        "22122026_Sieve Log_PR3419_MK.xlsx",
+      ),
+    );
+    expect(ok.errorCount + ok.warningCount).toBe(0);
+    const bad = run(fixture({ XRF_Weight: 500 }, "22122026_Sieve Log_PR3419_MK.xlsx"));
+    expect(bad.rows[0]!.issues.map((i) => [i.severity, i.message])).toEqual([
+      ["error", "Sample Location is required for SOF"],
+      ["warning", "Responisble Technician “Abdellahi” is not in the technician list"],
+    ]);
+  });
+  it("a settings file without a sieving part keeps the defaults", () => {
+    expect(normalizeSievingSettings(null)).toBe(SIEVING_SETTINGS);
+    expect(normalizeSievingSettings(JSON.parse(JSON.stringify(SIEVING_SETTINGS)))).toEqual(
+      SIEVING_SETTINGS,
     );
   });
 });

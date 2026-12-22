@@ -281,7 +281,8 @@ DEFAULT_SETTINGS = json.loads(r"""
    "AD",
    "AS",
    "IM",
-   "NC"
+   "NC",
+   "JN"
   ],
   "Lithology": [
    "REG",
@@ -437,7 +438,7 @@ DEFAULT_SETTINGS = json.loads(r"""
   "Campaign": "RRRRRR",
   "Priority": "RRRRRR",
   "Permit Num": "RRRRRR",
-  "Target": "RRBBRR",
+  "Target": "RRRRRR",
   "Traverse_Num": "RCRRRR",
   "Field Sequence": "RCBBRR",
   "Point": "RCBBRR",

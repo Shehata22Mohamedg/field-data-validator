@@ -213,7 +213,8 @@
    "AD",
    "AS",
    "IM",
-   "NC"
+   "NC",
+   "JN"
   ],
   "Lithology": [
    "REG",
@@ -369,7 +370,7 @@
   "Campaign": "RRRRRR",
   "Priority": "RRRRRR",
   "Permit Num": "RRRRRR",
-  "Target": "RRBBRR",
+  "Target": "RRRRRR",
   "Traverse_Num": "RCRRRR",
   "Field Sequence": "RCBBRR",
   "Point": "RCBBRR",

@@ -293,7 +293,12 @@ describe("field data validation", () => {
       run(file({ rows: [std] }))
         .errors(RULES.mustBeBlank)
         .map((i) => i.column),
-    ).toEqual(["Target"]);
+    ).toEqual([]);
+    expect(
+      run(file({ rows: [std.map((c, i) => (EXPECTED_COLUMNS[i] === "Target" ? text(null) : c))] }))
+        .errors(RULES.required)
+        .map((i) => i.message),
+    ).toContain("Target is required for STD");
     expect(
       run(file({ rows: [std] }))
         .errors(RULES.required)
@@ -455,6 +460,7 @@ describe("field data validation", () => {
           "Programme",
           "Campaign",
           "Priority",
+          "Target",
           "Permit Num",
           "Traverse_Num",
           "SampleID",
@@ -469,7 +475,7 @@ describe("field data validation", () => {
       );
       const { result } = run(file({ rows: [std] }));
       expect(result.errorCount).toBe(0);
-      expect(result.cellsChecked).toBe(11);
+      expect(result.cellsChecked).toBe(12);
       // one wrong cell out of 33 filled cells
       const wrong = run(file({ rows: [sofRow({ Lithology: text("ZZZ") })] })).result;
       expect(wrong.cellsChecked).toBe(33);
@@ -597,5 +603,9 @@ describe("field data validation", () => {
         run(file({ rows: [sofRow({ SampleDepth_cm: text(9) })] })).errors(RULES.range),
       ).toHaveLength(0);
     });
+  });
+  it("standard defaults: Target is required for every sample type and JN is a geologist", () => {
+    expect(DEFAULT_SETTINGS.requirements["Target"]).toBe("RRRRRR");
+    expect(DEFAULT_SETTINGS.lists["Geologist"]).toContain("JN");
   });
 });

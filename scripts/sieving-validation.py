@@ -16,6 +16,7 @@ Report sheets:
   Issues        - one line per issue (file, sheet, Excel row, column, check, message, value)
 """
 
+import json
 import math
 import re
 import sys
@@ -44,9 +45,25 @@ EXCLUDE_FILES = {
     "Sieving_Validation_Report.xlsx",
 }
 
-STRICT_FILE_NAME = re.compile(
-    r"^(?P<date>\d{8})_Sieving Tracking Sheet_PR(?P<permit>\d+)_(?P<initials>[A-Z]{2,4})\.xlsx$"
-)
+SETTINGS_FILE_NAME = "validation_settings.json"
+
+
+def strict_file_name():
+    f = S["fileName"]
+    return re.compile(
+        r"^(?P<date>\d{8})_" + re.escape(f["title"]) + "_" + re.escape(f["permitPrefix"])
+        + r"(?P<permit>\d+)_(?P<initials>[A-Z]{2,4})\.xlsx$"
+    )
+
+
+def file_name_standard():
+    f = S["fileName"]
+    return f"DDMMYYYY_{f['title']}_{f['permitPrefix']}<permit>_<INITIALS>.xlsx"
+
+
+def file_name_example():
+    f = S["fileName"]
+    return f"06122026_{f['title']}_{f['permitPrefix']}3829_SD.xlsx"
 
 # Accepts 7 or 8 digits for the date, flexible separators, optional PR
 LENIENT_FILE_NAME = re.compile(
@@ -71,6 +88,7 @@ EXCEL_EPOCH = date(1899, 12, 30)
 
 DEFAULT_SETTINGS = {
     "version": 1,
+    "fileName": {"title": "Sieving_Tracking_Sheet", "permitPrefix": "PR"},
     "sheetName": "Sieving Tracking Sheet",
     "lookupSheetName": "Look Up",
     "headerRow": 7,
@@ -301,7 +319,7 @@ def parse_file_name(file_name):
     """Parse a sieving tracking sheet file name. Always returns a dict with
     standard / reason / date / permit / initials."""
     # ---- Strict match ----
-    m = STRICT_FILE_NAME.match(file_name)
+    m = strict_file_name().match(file_name)
     if m:
         raw = m.group("date")
         serial = date_to_serial(int(raw[4:8]), int(raw[2:4]), int(raw[0:2]))
@@ -337,8 +355,8 @@ def parse_file_name(file_name):
             note = f"7-digit date “{raw}” parsed as {interp}" if serial else f"invalid 7-digit date “{raw}”"
         reason = (
             f"“{file_name}” is close but not exact: use "
-            f"DDMMYYYY_Seiving Tracking Sheet_PR<permit>_<INITIALS>.xlsx "
-            f"(e.g. 06122026_Seiving Tracking Sheet_PR3829_SD.xlsx)"
+            f"{file_name_standard()} "
+            f"(e.g. {file_name_example()})"
         )
         if note:
             reason = f"“{file_name}”: {note}; use standard format"
@@ -357,8 +375,8 @@ def parse_file_name(file_name):
             "standard": False,
             "reason": (
                 f"“{file_name}” does not follow the standard: "
-                f"DDMMYYYY_Seiving Tracking Sheet_PR<permit>_<INITIALS>.xlsx "
-                f"(e.g. 06122026_Seiving Tracking Sheet_PR3829_SD.xlsx)"
+                f"{file_name_standard()} "
+                f"(e.g. {file_name_example()})"
             ),
             "date": None,
             "permit": m.group("permit") or "",
@@ -369,7 +387,7 @@ def parse_file_name(file_name):
         "standard": False,
         "reason": (
             f"“{file_name}” does not follow the standard: "
-            f"DDMMYYYY_Seiving Tracking Sheet_PR<permit>_<INITIALS>.xlsx"
+            f"{file_name_standard()}"
         ),
         "date": None, "permit": "", "initials": "",
     }
@@ -381,6 +399,79 @@ def find_header_row(rows, max_rows=MAX_HEADER_SCAN_ROWS):
         if "PERMIT" in vals and "SAMPLEID" in vals:
             return i
     return None
+
+
+def load_settings(path):
+    """Read the "sieving" part of a settings file exported from the web app; anything missing keeps its default."""
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    d = DEFAULT_SETTINGS
+    raw = raw.get("sieving") if isinstance(raw, dict) else None
+    if not isinstance(raw, dict):
+        return d
+    s = json.loads(json.dumps(d))
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    name = raw.get("fileName")
+    if isinstance(name, dict):
+        if isinstance(name.get("title"), str) and name["title"].strip():
+            s["fileName"]["title"] = name["title"]
+        if isinstance(name.get("permitPrefix"), str):
+            s["fileName"]["permitPrefix"] = name["permitPrefix"]
+    for key in ("sheetName", "lookupSheetName"):
+        if isinstance(raw.get(key), str) and raw[key].strip():
+            s[key] = raw[key]
+    if number(raw.get("headerRow")):
+        s["headerRow"] = max(1, int(round(raw["headerRow"])))
+    if isinstance(raw.get("columns"), list):
+        cols = []
+        for c in raw["columns"]:
+            if (isinstance(c, dict) and isinstance(c.get("key"), str) and isinstance(c.get("label"), str)
+                    and all(x["key"] != c["key"] for x in cols)):
+                cols.append({"key": c["key"], "label": c["label"]})
+        s["columns"] = cols + [c for c in d["columns"] if all(x["key"] != c["key"] for x in cols)]
+    if isinstance(raw.get("aliases"), dict):
+        s["aliases"] = {k: [str(x) for x in v] for k, v in raw["aliases"].items() if isinstance(v, list)}
+    if isinstance(raw.get("lists"), dict):
+        for k, v in raw["lists"].items():
+            if isinstance(v, list):
+                s["lists"][k] = [str(x) for x in v]
+    if isinstance(raw.get("limits"), dict):
+        for k in s["limits"]:
+            if number(raw["limits"].get(k)):
+                s["limits"][k] = raw["limits"][k]
+    if isinstance(raw.get("requirements"), dict):
+        for k, v in raw["requirements"].items():
+            if isinstance(v, str) and re.fullmatch(r"[RBOC]{5}", v):
+                s["requirements"][k] = v
+    q = raw.get("qaqc")
+    if isinstance(q, dict):
+        if isinstance(q.get("enabled"), bool):
+            s["qaqc"]["enabled"] = q["enabled"]
+        if number(q.get("cycle")):
+            s["qaqc"]["cycle"] = max(1, int(round(q["cycle"])))
+        if number(q.get("fdupEvery")):
+            s["qaqc"]["fdupEvery"] = max(0, int(round(q["fdupEvery"])))
+        for k in ("blankPositions", "stdPositions"):
+            if isinstance(q.get(k), list):
+                s["qaqc"][k] = [x for x in q[k] if number(x)]
+    if isinstance(raw.get("accuracy"), dict):
+        for k in s["accuracy"]:
+            if number(raw["accuracy"].get(k)):
+                s["accuracy"][k] = min(100, max(0, raw["accuracy"][k]))
+    if isinstance(raw.get("rules"), dict):
+        for k, v in raw["rules"].items():
+            if k in s["rules"] and v in ("default", "error", "warning", "off"):
+                s["rules"][k] = v
+    return s
+
+
+def find_settings(folder):
+    for candidate in (Path(folder) / SETTINGS_FILE_NAME, Path(__file__).resolve().parent / SETTINGS_FILE_NAME):
+        if candidate.exists():
+            print(f"Settings: {candidate}")
+            return load_settings(candidate)
+    print("Settings: built-in defaults (no validation_settings.json found)")
+    return DEFAULT_SETTINGS
 
 
 def apply_mode(rule, severity):
@@ -780,7 +871,8 @@ def validate_sheet(file_name, parsed, sheet_name, rows_in, header_idx, today, lo
         status = row.text("Sieved_Status")
         if status != "" and status not in lists.get("Sieved_Status", []):
             add("Sieved_Status", "error", R_CODE_LIST,
-                f"Sieved Status “{status}” must be “Yes” or “No”")
+                "Sieved Status “%s” must be %s" % (
+                    status, " or ".join(f"“{v}”" for v in lists.get("Sieved_Status", []))))
 
         # Technician
         tech = row.text("Technician")
@@ -1061,7 +1153,7 @@ def finalize(result):
             checks.append(describe(rule))
             other_issues = True
     if not other_issues and result["rows"]:
-        checks.append(("pass", "All other field checks: OK"))
+        checks.append(("pass", "All other sieving checks: OK"))
     if not result["rows"]:
         checks.append(("warn", "No data rows found under the column names"))
     result["checks"] = checks
@@ -1158,9 +1250,12 @@ def validate_workbooks(workbooks, today=None):
                 others_text = ", ".join(others[:5]) + f", … (+{len(others) - 5} more)"
             else:
                 others_text = ", ".join(others)
+            severity = apply_mode(R_DUPLICATES, "error")
+            if severity is None:
+                continue
             for row in rows:
                 row["issues"].append(make_issue(
-                    row["row"], label_of("SampleID"), "error", R_DUPLICATES,
+                    row["row"], label_of("SampleID"), severity, R_DUPLICATES,
                     f"SampleID {sample_id} is also used in {others_text}", sample_id,
                 ))
 
@@ -1608,7 +1703,9 @@ def discover_sieving_files(folder):
 
 
 def main():
+    global S
     folder = sys.argv[1] if len(sys.argv) > 1 else ROOT_FOLDER
+    S = find_settings(folder)
     print(f"Scanning: {folder}")
     files = discover_sieving_files(folder)
     print(f"Found {len(files)} sieving tracking sheet file(s).\n")

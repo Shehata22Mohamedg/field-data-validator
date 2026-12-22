@@ -10,3 +10,4 @@
 - [ ] Add capture-sheet preparation from a master workbook — waiting for the master workbook upload.
 
 - [x] Match Sieving validation to the Field validation design, controls and review tables.
+- [x] Make sieving settings customizable in Settings and in the shared settings file; apply the new standard defaults (Target required, underscore sieving file name, JN).

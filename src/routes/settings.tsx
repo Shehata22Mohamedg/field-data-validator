@@ -1,10 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 
 import { AppHeader } from "@/components/app-header";
 import { SettingsLock } from "@/components/settings-lock";
 import { ChipEditor } from "@/components/chip-editor";
+import { SievingSettingsTabs } from "@/components/sieving-settings";
+import {
+  ACCURACY_FIELDS,
+  Card,
+  Field,
+  MODES,
+  NumberInput,
+  REQ_LABEL,
+  REQ_TONE,
+  inputClass,
+} from "@/components/settings-parts";
 import { Button } from "@/components/ui/button";
 import { useValidation } from "@/components/validation-store";
 import { cn } from "@/lib/utils";
@@ -16,10 +27,9 @@ import {
   columnLetter,
   fileNameExample,
   normalizeSettings,
-  type AccuracySettings,
   type Limits,
-  type RuleMode,
 } from "@/lib/validation/engine";
+import { SIEVING_SETTINGS, normalizeSievingSettings } from "@/lib/sieving/engine";
 import { downloadBlob } from "@/lib/validation/excel";
 import { parsePermitCsv } from "@/lib/validation/permit-borders";
 
@@ -34,9 +44,12 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export const Route = createFileRoute("/settings")({
-  validateSearch: (search: Record<string, unknown>): { tab?: TabId } => {
+  validateSearch: (search: Record<string, unknown>): { tab?: TabId; sheet?: "sieving" } => {
     const tab = TABS.find((t) => t.id === search["tab"])?.id;
-    return tab && tab !== "general" ? { tab } : {};
+    return {
+      ...(tab && tab !== "general" ? { tab } : {}),
+      ...(search["sheet"] === "sieving" ? { sheet: "sieving" as const } : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -76,13 +89,6 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; unit: string; group: str
   { key: "thickStep", label: "Regolith thickness step (0 = any)", unit: "cm", group: "Regolith" },
 ];
 
-const ACCURACY_FIELDS: { key: keyof AccuracySettings; label: string; hint: string }[] = [
-  { key: "setupWeightPct", label: "Weight of the file setup, %", hint: "The rest is the data, row by row." },
-  { key: "warningWeightPct", label: "Cost of a warning, % of an error", hint: "0 means warnings do not lower the score." },
-  { key: "goodFrom", label: "Good (green) from, %", hint: "Accuracy at or above this is good." },
-  { key: "fairFrom", label: "Fair (amber) from, %", hint: "Below this the score is poor (red)." },
-];
-
 const RULE_HELP: Record<keyof typeof RULES, string> = {
   fileName: "The file name follows the standard pattern.",
   sheetName: "The sheet that holds the data has the required name.",
@@ -104,64 +110,14 @@ const RULE_HELP: Record<keyof typeof RULES, string> = {
   spaces: "No leading or trailing spaces in a cell.",
   spacing: "Planned points are evenly spaced along the traverse.",
 };
-const MODES: { value: RuleMode; label: string }[] = [
-  { value: "default", label: "Standard" },
-  { value: "error", label: "Always an error" },
-  { value: "warning", label: "Only a warning" },
-  { value: "off", label: "Off" },
-];
-const REQ_LABEL: Record<string, string> = { R: "Required", B: "Blank", O: "Optional", C: "Copy of parent" };
-const REQ_TONE: Record<string, string> = {
-  R: "bg-primary/15",
-  B: "bg-destructive/15",
-  O: "bg-transparent text-muted-foreground",
-  C: "bg-warning/50",
-};
-
-const inputClass =
-  "h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium">{label}</span>
-      <div className="mt-1">{children}</div>
-      {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
-    </label>
-  );
-}
-
-function NumberInput({ value, onChange, label }: { value: number; onChange: (n: number) => void; label?: string }) {
-  return (
-    <input
-      type="number"
-      min={0}
-      step="any"
-      aria-label={label}
-      value={String(value)}
-      onChange={(e) => {
-        const n = e.target.value === "" ? 0 : Number(e.target.value);
-        if (Number.isFinite(n) && n >= 0) onChange(n);
-      }}
-      className={cn(inputClass, "font-mono")}
-    />
-  );
-}
-
-function Card({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <section className="rounded-md border border-border bg-card p-5">
-      <h2 className="text-base font-semibold">{title}</h2>
-      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
 function SettingsPage() {
-  const { tab = "general" } = Route.useSearch();
+  const search = Route.useSearch();
+  const forSieving = search.sheet === "sieving";
+  const tabs = TABS.filter((t) => !forSieving || t.id !== "borders");
+  const tab = tabs.find((t) => t.id === search.tab)?.id ?? "general";
   const navigate = Route.useNavigate();
-  const { settings, setSettings, update, isDefault } = useValidation();
+  const { settings, setSettings, update, isDefault, sieving, setSieving, updateSieving, isSievingDefault } =
+    useValidation();
   const importRef = useRef<HTMLInputElement>(null);
   const bordersRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -176,16 +132,22 @@ function SettingsPage() {
   const activeList = listKeys.includes(listKey) ? listKey : (listKeys[0] ?? "");
 
   function exportFile() {
-    const blob = new Blob([JSON.stringify(settings, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ ...settings, sieving }, null, 1)], { type: "application/json" });
     downloadBlob(blob, "validation_settings.json");
-    setNotice({ ok: true, text: "Settings file downloaded. Put it in the folder with the daily files for the Python script." });
+    setNotice({ ok: true, text: "Settings file downloaded. Put it in the folder with the daily files for the Python scripts." });
   }
 
   async function importFile(list: FileList | null) {
     const file = list?.[0];
     if (!file || !unlocked) return;
     try {
-      setSettings(normalizeSettings(JSON.parse(await file.text())));
+      const raw: unknown = JSON.parse(await file.text());
+      setSettings(normalizeSettings(raw));
+      setSieving(
+        normalizeSievingSettings(
+          typeof raw === "object" && raw !== null && "sieving" in raw ? raw.sieving : null,
+        ),
+      );
       setNotice({ ok: true, text: `Loaded settings from ${file.name}.` });
     } catch {
       setNotice({ ok: false, text: `${file.name} is not a valid settings file.` });
@@ -217,18 +179,23 @@ function SettingsPage() {
         <SettingsLock unlocked={unlocked} onChange={setUnlocked} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Changes apply to the Validate screen straight away. They are kept until this page is closed — download the
-            settings file to keep them, and load it again next time. The Python script reads the same file.
+            Changes apply to the Validate and Sieving screens straight away. They are kept until this page is closed —
+            download the settings file to keep them, and load it again next time. One file holds both sets, and both
+            Python scripts read it.
           </p>
           <Button
             variant="outline"
-            disabled={isDefault || !unlocked}
+            disabled={(forSieving ? isSievingDefault : isDefault) || !unlocked}
             onClick={() => {
-              setSettings(DEFAULT_SETTINGS);
-              setNotice({ ok: true, text: "Settings are back to the defaults." });
+              if (forSieving) setSieving(SIEVING_SETTINGS);
+              else setSettings(DEFAULT_SETTINGS);
+              setNotice({
+                ok: true,
+                text: `${forSieving ? "Sieving" : "Field data"} settings are back to the defaults.`,
+              });
             }}
           >
-            <RotateCcw /> Reset to defaults
+            <RotateCcw /> Reset {forSieving ? "sieving" : "field data"} to defaults
           </Button>
         </div>
         {notice && (
@@ -237,14 +204,60 @@ function SettingsPage() {
           </p>
         )}
 
-        <div role="tablist" aria-label="Settings sections" className="mt-6 flex flex-wrap gap-1 border-b border-border">
-          {TABS.map((t) => (
+        <div
+          role="radiogroup"
+          aria-label="Settings for"
+          className="mt-6 inline-flex rounded-md border border-border bg-card p-1"
+        >
+          {(
+            [
+              { sheet: undefined, label: "Field data capture", changed: !isDefault },
+              { sheet: "sieving", label: "Sieving tracking", changed: !isSievingDefault },
+            ] as const
+          ).map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              role="radio"
+              aria-checked={forSieving === (o.sheet === "sieving")}
+              onClick={() =>
+                void navigate({
+                  to: ".",
+                  search: {
+                    ...(o.sheet ? { sheet: o.sheet } : {}),
+                    ...(tab !== "general" && tab !== "borders" ? { tab } : {}),
+                  },
+                })
+              }
+              className={cn(
+                "rounded px-4 py-1.5 text-sm font-medium",
+                forSieving === (o.sheet === "sieving")
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {o.label}
+              {o.changed && <span className="ml-2 text-xs font-normal opacity-80">changed</span>}
+            </button>
+          ))}
+        </div>
+
+        <div role="tablist" aria-label="Settings sections" className="mt-4 flex flex-wrap gap-1 border-b border-border">
+          {tabs.map((t) => (
             <button
               key={t.id}
               role="tab"
               type="button"
               aria-selected={tab === t.id}
-              onClick={() => void navigate({ to: ".", search: t.id === "general" ? {} : { tab: t.id } })}
+              onClick={() =>
+                void navigate({
+                  to: ".",
+                  search: {
+                    ...(forSieving ? { sheet: "sieving" as const } : {}),
+                    ...(t.id === "general" ? {} : { tab: t.id }),
+                  },
+                })
+              }
               className={cn(
                 "-mb-px border-b-2 px-4 py-2 text-sm font-medium",
                 tab === t.id
@@ -258,7 +271,10 @@ function SettingsPage() {
         </div>
 
         <fieldset disabled={!unlocked} className="mt-6 min-w-0 space-y-6">
-          {tab === "general" && (
+          {forSieving && tab !== "borders" && (
+            <SievingSettingsTabs tab={tab} settings={sieving} update={updateSieving} />
+          )}
+          {!forSieving && tab === "general" && (
             <>
               <div className="grid gap-6 lg:grid-cols-2">
                 <Card title="File name" description="Date first, then this title, the permit and the geologist's initials.">
@@ -384,7 +400,7 @@ function SettingsPage() {
             </>
           )}
 
-          {tab === "columns" && (
+          {!forSieving && tab === "columns" && (
             <Card
               title="Columns, in order"
               description="The header text expected in each column. Rename a header, move it, or add extra columns of your own; the checks follow the column wherever it goes."
@@ -472,7 +488,7 @@ function SettingsPage() {
             </Card>
           )}
 
-          {tab === "lists" && (
+          {!forSieving && tab === "lists" && (
             <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
               <nav aria-label="Dropdown lists" className="self-start rounded-md border border-border bg-card p-2">
                 <ul>
@@ -547,7 +563,7 @@ function SettingsPage() {
             </div>
           )}
 
-          {tab === "required" && (
+          {!forSieving && tab === "required" && (
             <Card
               title="Required fields by sample type"
               description="For each column, choose what every sample type needs. “Copy of parent” is for field duplicates: required, and equal to the parent sample."
@@ -608,7 +624,7 @@ function SettingsPage() {
             </Card>
           )}
 
-          {tab === "borders" && (
+          {!forSieving && tab === "borders" && (
             <Card title="Permit borders" description="Check planned and actual metre coordinates against the permit corners, in corner-number order. Points on the border are included. No coordinate conversion is performed.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Border datum / UTM zone" hint="Your supplied corners use WGS84 / UTM 29N; sheet Datum_Zone must match.">
@@ -655,7 +671,7 @@ function SettingsPage() {
             </Card>
           )}
 
-          {tab === "checks" && (
+          {!forSieving && tab === "checks" && (
             <Card
               title="Checks"
               description={`“Standard” keeps the usual behaviour. An error costs a full point of the accuracy and a warning ${settings.accuracy.warningWeightPct}% of one. A check that is off is not run and does not count.`}

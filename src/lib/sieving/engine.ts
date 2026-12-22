@@ -14,13 +14,126 @@ import {
   type Issue,
   type Severity,
   type CheckLine,
+  type AccuracySettings,
+  type ColumnDef,
+  type RuleMode,
+  type Settings,
 } from "../validation/engine";
-export const SIEVING_SETTINGS = defaults;
-export const reportSettings = {
+export interface SievingLimits {
+  durationMin: number;
+  durationMax: number;
+  xrfWeightMin: number;
+  xrfWeightMax: number;
+  sampleWeightMin: number;
+  sampleWeightMax: number;
+  sampleIdDigits: number;
+  dateSanityYears: number;
+}
+export interface SievingSettings {
+  version: number;
+  fileName: { title: string; permitPrefix: string };
+  sheetName: string;
+  lookupSheetName: string;
+  headerRow: number;
+  columns: ColumnDef[];
+  /** other accepted spellings, by column header */
+  aliases: Record<string, string[]>;
+  lists: Record<string, string[]>;
+  limits: SievingLimits;
+  /** by column key: five letters for SOF, SOC, STD, BLK, DUP (R required, B blank, O optional) */
+  requirements: Record<string, string>;
+  qaqc: {
+    enabled: boolean;
+    cycle: number;
+    blankPositions: number[];
+    stdPositions: number[];
+    fdupEvery: number;
+  };
+  accuracy: AccuracySettings;
+  /** by rule id (a key of RULES) */
+  rules: Record<string, RuleMode>;
+}
+export const SIEVING_SETTINGS = defaults as SievingSettings;
+/** the sieving settings in the shape the shared scoring and screens read */
+export const reportSettingsFor = (s: SievingSettings): Settings => ({
   ...FIELD_SETTINGS,
-  accuracy: defaults.accuracy,
-  columns: defaults.columns,
-};
+  accuracy: s.accuracy,
+  columns: s.columns,
+  rules: s.rules,
+});
+export const sievingFileStandard = (s: SievingSettings): string =>
+  `DDMMYYYY_${s.fileName.title}_${s.fileName.permitPrefix}<permit>_<INITIALS>.xlsx`;
+export const sievingFileExample = (s: SievingSettings): string =>
+  `06122026_${s.fileName.title}_${s.fileName.permitPrefix}3829_SD.xlsx`;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/** Fill the sieving part of a loaded settings file with the defaults for anything missing or of the wrong type. */
+export function normalizeSievingSettings(raw: unknown): SievingSettings {
+  const d = SIEVING_SETTINGS;
+  if (!isRecord(raw)) return d;
+  const s = structuredClone(d);
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const texts = (v: unknown[]) =>
+    v.filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x));
+  const name = raw["fileName"];
+  if (isRecord(name)) {
+    if (typeof name["title"] === "string" && name["title"].trim()) s.fileName.title = name["title"];
+    if (typeof name["permitPrefix"] === "string") s.fileName.permitPrefix = name["permitPrefix"];
+  }
+  for (const key of ["sheetName", "lookupSheetName"] as const) {
+    const v = raw[key];
+    if (typeof v === "string" && v.trim()) s[key] = v;
+  }
+  if (num(raw["headerRow"])) s.headerRow = Math.max(1, Math.round(raw["headerRow"]));
+  if (Array.isArray(raw["columns"])) {
+    const cols: ColumnDef[] = [];
+    for (const c of raw["columns"])
+      if (
+        isRecord(c) &&
+        typeof c["key"] === "string" &&
+        typeof c["label"] === "string" &&
+        !cols.some((x) => x.key === c["key"])
+      )
+        cols.push({ key: c["key"], label: c["label"] });
+    s.columns = [...cols, ...d.columns.filter((c) => !cols.some((x) => x.key === c.key))];
+  }
+  if (isRecord(raw["aliases"]))
+    s.aliases = Object.fromEntries(
+      Object.entries(raw["aliases"])
+        .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
+        .map(([k, v]) => [k, texts(v)]),
+    );
+  if (isRecord(raw["lists"]))
+    for (const [k, v] of Object.entries(raw["lists"])) if (Array.isArray(v)) s.lists[k] = texts(v);
+  if (isRecord(raw["limits"]))
+    for (const k of Object.keys(s.limits) as (keyof SievingLimits)[]) {
+      const v = raw["limits"][k];
+      if (num(v)) s.limits[k] = v;
+    }
+  if (isRecord(raw["requirements"]))
+    for (const [k, v] of Object.entries(raw["requirements"]))
+      if (typeof v === "string" && /^[RBOC]{5}$/.test(v)) s.requirements[k] = v;
+  const q = raw["qaqc"];
+  if (isRecord(q)) {
+    if (typeof q["enabled"] === "boolean") s.qaqc.enabled = q["enabled"];
+    if (num(q["cycle"])) s.qaqc.cycle = Math.max(1, Math.round(q["cycle"]));
+    if (num(q["fdupEvery"])) s.qaqc.fdupEvery = Math.max(0, Math.round(q["fdupEvery"]));
+    for (const k of ["blankPositions", "stdPositions"] as const) {
+      const v = q[k];
+      if (Array.isArray(v)) s.qaqc[k] = v.filter(num);
+    }
+  }
+  if (isRecord(raw["accuracy"]))
+    for (const k of Object.keys(s.accuracy) as (keyof AccuracySettings)[]) {
+      const v = raw["accuracy"][k];
+      if (num(v)) s.accuracy[k] = Math.min(100, Math.max(0, v));
+    }
+  if (isRecord(raw["rules"]))
+    for (const [k, v] of Object.entries(raw["rules"]))
+      if (k in RULES && (v === "default" || v === "error" || v === "warning" || v === "off"))
+        s.rules[k] = v;
+  return s;
+}
 export const RULES = {
   fileName: "File name standard",
   sheetName: "Sheet name",
@@ -38,6 +151,7 @@ export const RULES = {
 const HEADLINE_RULES = [RULES.fileName, RULES.sheetName, RULES.headers, RULES.fileVsData];
 const SETUP_RULES = HEADLINE_RULES;
 const TYPES = ["SOF", "SOC", "STD", "BLK", "DUP"];
+export { TYPES as SIEVING_TYPES };
 const norm = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const display = (c: Cell) =>
   c.v === null ? "" : c.isDate && typeof c.v === "number" ? formatSerial(c.v) : String(c.v);
@@ -77,8 +191,11 @@ interface Parsed {
   permit: string;
   initials: string;
 }
-export function parseSievingName(file: string): Parsed {
-  const strict = /^(\d{8})_Sieving Tracking Sheet_PR(\d+)_([A-Z]{2,4})\.xlsx$/.exec(file);
+export function parseSievingName(file: string, S: SievingSettings = SIEVING_SETTINGS): Parsed {
+  const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const strict = new RegExp(
+    `^(\\d{8})_${esc(S.fileName.title)}_${esc(S.fileName.permitPrefix)}(\\d+)_([A-Z]{2,4})\\.xlsx$`,
+  ).exec(file);
   const lenient =
     /^(\d{7,8})[_\s-]+S(?:ei|ie)ving[_\s]+Tracking[_\s]+Sheet[_\s-]*(?:PR)?(\d+)[_\s-]+([a-z]{2,5})\.xlsx$/i.exec(
       file,
@@ -98,7 +215,7 @@ export function parseSievingName(file: string): Parsed {
     let reason = "";
     if (strict && date === null) reason = `“${file}” has an invalid date at the start (DDMMYYYY)`;
     else if (!strict) {
-      reason = `“${file}” is close but not exact: use DDMMYYYY_Seiving Tracking Sheet_PR<permit>_<INITIALS>.xlsx (e.g. 06122026_Seiving Tracking Sheet_PR3829_SD.xlsx)`;
+      reason = `“${file}” is close but not exact: use ${sievingFileStandard(S)} (e.g. ${sievingFileExample(S)})`;
       const note =
         raw.length === 7
           ? date !== null
@@ -122,7 +239,7 @@ export function parseSievingName(file: string): Parsed {
   );
   return {
     standard: false,
-    reason: `“${file}” does not follow the standard: DDMMYYYY_Seiving Tracking Sheet_PR<permit>_<INITIALS>.xlsx${fallback ? " (e.g. 06122026_Seiving Tracking Sheet_PR3829_SD.xlsx)" : ""}`,
+    reason: `“${file}” does not follow the standard: ${sievingFileStandard(S)}${fallback ? ` (e.g. ${sievingFileExample(S)})` : ""}`,
     date: null,
     permit: fallback?.[3] ?? "",
     initials: (fallback?.[4] ?? "").toUpperCase(),
@@ -156,9 +273,13 @@ function empty(fileName: string, sheetName: string): SheetResult {
 export interface SievingResult extends SheetResult {
   values: Record<string, string>[];
 }
-export function validateSieving(files: FileInput[], today = todaySerial()): SievingResult[] {
-  const S = defaults,
-    L = S.limits;
+export function validateSieving(
+  files: FileInput[],
+  today = todaySerial(),
+  S: SievingSettings = SIEVING_SETTINGS,
+): SievingResult[] {
+  const L = S.limits,
+    report = reportSettingsFor(S);
   const results: SievingResult[] = [];
   const aliases: Record<string, string[]> = S.aliases;
   const requirements: Record<string, string> = S.requirements;
@@ -172,7 +293,7 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
     value = "",
   ): Issue => ({ excelRow, column, severity, rule, message, value });
   for (const file of files) {
-    const parsed = parseSievingName(file.fileName);
+    const parsed = parseSievingName(file.fileName, S);
     const lists: Record<string, string[]> = structuredClone(S.lists);
     const lookup = file.sheets.find((s) => s.name === S.lookupSheetName);
     if (lookup) {
@@ -206,8 +327,10 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
       if (hi < 0) continue;
       found = true;
       const result: SievingResult = { ...empty(file.fileName, sheet.name), values: [] };
-      const fi = (sev: Severity, rule: string, message: string, value = "") =>
-        result.fileIssues.push(make(null, null, sev, rule, message, value));
+      const fi = (severity: Severity, rule: string, message: string, value = "") => {
+        const sev = applyMode(report, rule, severity);
+        if (sev) result.fileIssues.push(make(null, null, sev, rule, message, value));
+      };
       if (!parsed.standard) fi("error", RULES.fileName, parsed.reason, file.fileName);
       if (sheet.name !== S.sheetName)
         fi(
@@ -298,7 +421,9 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
               )
               .map((c) => c.label),
           };
-          const add = (key: string, sev: Severity, rule: string, msg: string) =>
+          const add = (key: string, severity: Severity, rule: string, msg: string) => {
+            const sev = applyMode(report, rule, severity);
+            if (!sev) return;
             rr.issues.push(
               make(
                 rr.excelRow,
@@ -309,6 +434,7 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
                 display(get(key)),
               ),
             );
+          };
           return { get, text, type, rr, add };
         })
         .filter(
@@ -449,7 +575,7 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
             "Sieved_Status",
             "error",
             RULES.codeList,
-            `Sieved Status “${status}” must be “Yes” or “No”`,
+            `Sieved Status “${status}” must be ${(lists["Sieved_Status"] ?? []).map((v) => `“${v}”`).join(" or ")}`,
           );
         if (tech && !(lists["Technician"] ?? []).includes(tech))
           add(
@@ -604,46 +730,39 @@ export function validateSieving(files: FileInput[], today = todaySerial()): Siev
         a.push({ result, row });
         occurrences.set(row.sampleId, a);
       }
+  const duplicate = applyMode(report, RULES.duplicates, "error");
   for (const [id, places] of occurrences)
     for (const p of places) {
       const others = places
         .filter((o) => o.result !== p.result)
         .map((o) => `${o.result.fileName} / ${o.result.sheetName} / row ${o.row.excelRow}`);
-      if (others.length)
+      if (others.length && duplicate)
         p.row.issues.push(
           make(
             p.row.excelRow,
             label("SampleID"),
-            "error",
+            duplicate,
             RULES.duplicates,
             `SampleID ${id} is also used in ${others.slice(0, 5).join(", ")}${others.length > 5 ? `, … (+${others.length - 5} more)` : ""}`,
             id,
           ),
         );
     }
-  return results.map((r) => finalize(r, reportSettings, S.columns.length + 1) as SievingResult);
+  return results.map((r) => finalize(r, report, S.columns.length + 1) as SievingResult);
 }
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function applyMode(
-  settings: typeof reportSettings,
-  rule: string,
-  severity: Severity,
-): Severity | null {
+function applyMode(settings: Settings, rule: string, severity: Severity): Severity | null {
   const mode =
     settings.rules[Object.entries(RULES).find(([, name]) => name === rule)?.[0] ?? ""] ?? "default";
   if (mode === "off") return null;
   return mode === "default" ? severity : mode;
 }
 
-function finalize(
-  result: SheetResult,
-  settings: typeof reportSettings,
-  headerUnits: number,
-): SheetResult {
+function finalize(result: SheetResult, settings: Settings, headerUnits: number): SheetResult {
   let cellsChecked = 0;
   let errorCells = 0;
   let warningCells = 0;

@@ -86,9 +86,12 @@ describe("data entry sheet", () => {
   it("does not copy a header value onto a sample type where that field must be blank", () => {
     const s = shareColumn(sheet([sof(), { SampleID: "1006985", SampleType: "STD" }]), "Target");
     expect(s.header["Target"]).toBe("Target 1");
-    const rows = effectiveRows(s, S);
+    const blankOnStd = { ...S, requirements: { ...S.requirements, Target: "RRBBRR" } };
+    const rows = effectiveRows(s, blankOnStd);
     expect(rows[0]?.row["Target"]).toBe("Target 1");
     expect(rows[1]?.row["Target"]).toBeUndefined();
+    // the standard settings require Target on every sample type, so there it is copied
+    expect(effectiveRows(s, S)[1]?.row["Target"]).toBe("Target 1");
     expect(rows[1]?.row["Permit Num"]).toBe("3419");
   });
 

@@ -1,9 +1,16 @@
 import { byGeologist, totals, accuracyNote } from "../validation/engine";
-import { SIEVING_SETTINGS, reportSettings, type SievingResult } from "./engine";
+import {
+  SIEVING_SETTINGS,
+  reportSettingsFor,
+  type SievingResult,
+  type SievingSettings,
+} from "./engine";
 export async function buildSievingReport(
   results: SievingResult[],
   combined = false,
+  settings: SievingSettings = SIEVING_SETTINGS,
 ): Promise<Blob> {
+  const reportSettings = reportSettingsFor(settings);
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   const sheet = (
@@ -140,21 +147,14 @@ export async function buildSievingReport(
   sheet(
     combined ? "Combined data" : "Row by row",
     combined ? "Combined sieving data" : "Sieving row-by-row review",
-    [
-      "File",
-      "Sheet",
-      "Excel row",
-      "Status",
-      ...SIEVING_SETTINGS.columns.map((c) => c.label),
-      "Issues",
-    ],
+    ["File", "Sheet", "Excel row", "Status", ...settings.columns.map((c) => c.label), "Issues"],
     results.flatMap((r) =>
       r.rows.map((row, i) => [
         r.fileName,
         r.sheetName,
         row.excelRow,
         row.errors ? "error" : row.warnings ? "warning" : "ok",
-        ...SIEVING_SETTINGS.columns.map((c) => r.values[i]?.[c.label] ?? ""),
+        ...settings.columns.map((c) => r.values[i]?.[c.label] ?? ""),
         row.issues.map((i) => `• ${i.message}`).join("\n"),
       ]),
     ),

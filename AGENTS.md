@@ -44,4 +44,5 @@ use the editor.
 - GitHub Pages builds use `GITHUB_PAGES=true` to prerender all public screens and upload only `dist/client`; use `appPath`/Vite BASE_URL for app-owned file URLs and the same router basepath — why: Pages has no server and project sites live under a repository prefix.
 
 - Sieving rules live in the pure `src/lib/sieving/engine.ts`, mirrored from `scripts/sieving-validation.py`; Excel delivery is separate — why: browser and desktop messages and scores must agree.
+- Sieving settings are a separate `SievingSettings` (defaults in `src/lib/sieving/default-settings.json`, mirrored as `DEFAULT_SETTINGS` in `scripts/sieving-validation.py`), held in `validation-store.tsx` and saved under the `sieving` key of the same settings file; a new sieving setting needs both engines, the defaults and `normalizeSievingSettings`/`load_settings` — why: one file configures both validators without touching the field script's embedded defaults.
 - Settings use a device-only password editing deterrent, not server authentication — why: the user accepts non-critical offline protection on GitHub Pages.
