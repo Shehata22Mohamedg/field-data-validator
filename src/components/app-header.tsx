@@ -18,7 +18,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
       </div>
       <nav aria-label="Main" className="mx-auto flex max-w-[1500px] flex-wrap gap-1 px-4 sm:px-6">
         <Link to="/" activeOptions={{ exact: true, includeSearch: false }} className={tab}>
-          Validate
+          Field validation
         </Link>
         <Link to="/entry" activeOptions={{ includeSearch: false }} className={tab}>
           Data entry
