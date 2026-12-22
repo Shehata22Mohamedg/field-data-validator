@@ -12,10 +12,9 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
     useValidation();
   const [password, setPasswordText] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [changing, setChanging] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const creating = !hasPassword || (unlocked && changing);
+  const creating = !hasPassword;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,7 +29,6 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
           return;
         }
         await setPassword(password);
-        setChanging(false);
       } else if (!(await unlock(password))) {
         setError("Incorrect password.");
         return;
@@ -50,22 +48,20 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
         <div>
           <h2 className="font-semibold">Settings are {unlocked ? "unlocked" : "read-only"}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Everyone can read the settings. Changing them needs the settings password.
+            Everyone can read the settings. Changing them needs the one settings password, which
+            cannot be changed in the app.
+            {creating && fileStatus !== "loading" &&
+              " The settings file has no password yet: set it once here, then publish the file."}
             {fileStatus === "offline" && " The site’s settings file cannot be reached, so the last copy kept on this device is in use."}
           </p>
         </div>
         {unlocked && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setChanging(!changing)}>
-              {changing ? "Keep password" : "Change password"}
-            </Button>
-            <Button variant="outline" onClick={lockSettings}>
-              Lock settings
-            </Button>
-          </div>
+          <Button variant="outline" onClick={lockSettings}>
+            Lock settings
+          </Button>
         )}
       </div>
-      {fileStatus !== "loading" && (!unlocked || changing) && (
+      {fileStatus !== "loading" && !unlocked && (
         <form onSubmit={(e) => void submit(e)} className="mt-4 flex flex-wrap items-end gap-3">
           <label className="text-sm">
             {creating ? "New settings password" : "Settings password"}
@@ -92,7 +88,7 @@ export function SettingsLock({ onDownload }: { onDownload: () => void }) {
             </label>
           )}
           <Button disabled={busy}>
-            {creating ? (changing ? "Save new password" : "Set password and unlock") : "Unlock settings"}
+            {creating ? "Set password and unlock" : "Unlock settings"}
           </Button>
         </form>
       )}

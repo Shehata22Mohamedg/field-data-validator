@@ -104,7 +104,7 @@ interface Store {
   /** changes made here that are not in the published file yet */
   unpublished: boolean;
   unlock: (password: string) => Promise<boolean>;
-  /** create the first password, or replace it once unlocked */
+  /** create the one password, only while the file has none; it can never be replaced in the app */
   setPassword: (password: string) => Promise<void>;
   lockSettings: () => void;
   /** the full file to download and publish */
@@ -254,7 +254,7 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
         return true;
       },
       setPassword: async (password) => {
-        if (lock && !unlocked) return;
+        if (lock) return;
         setLock(await makeLock(password));
         setUnlocked(true);
         setUnpublished(true);

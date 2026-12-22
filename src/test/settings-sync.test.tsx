@@ -61,6 +61,12 @@ describe("password-protected settings file", () => {
     expect(file.settings.sheetName).toBe("Changed Field");
     expect(file.sieving.sheetName).toBe("Changed Sieving");
     expect(file.lock).not.toBeNull();
+    // the one password cannot be replaced in the app, even after unlocking
+    await act(async () => result.current.setPassword("another password"));
+    expect(parseSettingsFile(JSON.parse(result.current.settingsFile())).lock).toEqual(file.lock);
+    act(() => result.current.lockSettings());
+    await act(async () => void (opened = await result.current.unlock("another password")));
+    expect(opened).toBe(false);
     // unpublished edits are never kept on the device
     expect(localStorage.getItem("field-settings.file-cache.v1")).toContain("Published Field");
   });
