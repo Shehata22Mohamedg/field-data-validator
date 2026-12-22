@@ -100,6 +100,6 @@ Look Up lists override supplied lists. QAQC insertion checks are disabled in the
 
 Export the report for Summary, By geologist, Row by row, Issues and Duplicates tabs, or export
 combined data. Scores pool cells and setup checks, using the same 20/80 weights and 25% warning
-cost as the desktop script. Uploaded workbooks stay in the open screen; export before leaving
-or refreshing. The desktop script retains the user's original Windows folder/output paths;
+cost as the desktop script. Both validators share the same upload area, totals, accuracy bars, summary tables and row filters.
+Uploaded workbooks stay in the open app when switching tabs; export before refreshing or closing. The desktop script retains the user's original Windows folder/output paths;
 adjust those paths before running it on another computer.

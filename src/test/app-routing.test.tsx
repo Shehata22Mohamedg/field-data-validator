@@ -16,7 +16,7 @@ describe("App routing", () => {
   });
 
   it("matches all screens underneath a GitHub repository prefix", () => {
-    for (const [path, routeId] of [["/", "/"], ["/entry/", "/entry"], ["/settings/", "/settings"]]) {
+    for (const [path, routeId] of [["/", "/"], ["/entry/", "/entry"], ["/sieving/", "/sieving"], ["/settings/", "/settings"]]) {
       const router = createRouter({
         routeTree,
         context: { queryClient: new QueryClient() },

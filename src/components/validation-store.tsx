@@ -54,6 +54,8 @@ interface Store {
   /** change the settings on a copy */
   update: (change: (draft: Settings) => void) => void;
   isDefault: boolean;
+  sievingFiles: FileInput[];
+  setSievingFiles: (next: FileInput[] | ((prev: FileInput[]) => FileInput[])) => void;
   files: FileInput[];
   setFiles: (next: FileInput[] | ((prev: FileInput[]) => FileInput[])) => void;
   /** the data-entry sheet; null until the copy kept on this device has been looked up */
@@ -73,6 +75,7 @@ const Ctx = createContext<Store | null>(null);
 // Settings, uploaded files and the entry sheet live here so they survive moving between screens.
 export function ValidationProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [sievingFiles, setSievingFiles] = useState<FileInput[]>([]);
   const [files, setFiles] = useState<FileInput[]>([]);
   const [entry, setEntryState] = useState<EntrySheet | null>(null);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("english");
@@ -118,6 +121,8 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
       isDefault: settings === DEFAULT_SETTINGS,
       files,
       setFiles,
+      sievingFiles,
+      setSievingFiles,
       entry,
       setEntry: (next) =>
         setEntryState((prev) => (typeof next === "function" ? (prev ? next(prev) : prev) : next)),
@@ -128,7 +133,7 @@ export function ValidationProvider({ children }: { children: ReactNode }) {
       voiceWords,
       setVoiceWords,
     }),
-    [settings, files, entry, voiceLanguage, voiceQuality, voiceWords],
+    [settings, files, sievingFiles, entry, voiceLanguage, voiceQuality, voiceWords],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -8,3 +8,5 @@
 
 - [x] Add Sieving validation from the uploaded Python rules, with Excel results and tests.
 - [ ] Add capture-sheet preparation from a master workbook — waiting for the master workbook upload.
+
+- [x] Match Sieving validation to the Field validation design, controls and review tables.
