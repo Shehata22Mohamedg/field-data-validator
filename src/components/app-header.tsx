@@ -20,11 +20,11 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         <Link to="/" activeOptions={{ exact: true, includeSearch: false }} className={tab}>
           Field validation
         </Link>
-        <Link to="/entry" activeOptions={{ includeSearch: false }} className={tab}>
-          Data entry
-        </Link>
         <Link to="/sieving" activeOptions={{ includeSearch: false }} className={tab}>
           Sieving validation
+        </Link>
+        <Link to="/entry" activeOptions={{ includeSearch: false }} className={tab}>
+          Data entry
         </Link>
         <Link to="/settings" activeOptions={{ includeSearch: false }} className={tab}>
           Settings
