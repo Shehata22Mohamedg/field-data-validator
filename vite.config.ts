@@ -34,7 +34,7 @@ export default defineConfig({
     router: { basepath: basePath },
     ...(githubPages
       ? {
-          pages: ["", "entry/", "settings/"].map((path) => ({ path: `${basePath}${path}` })),
+          pages: ["", "entry/", "settings/", "sieving/"].map((path) => ({ path: `${basePath}${path}` })),
           prerender: { enabled: true, autoStaticPathsDiscovery: false, concurrency: 2 },
         }
       : {}),

@@ -5,7 +5,7 @@ import { appPath } from "./app-path";
 
 const SW_PATH = appPath("sw.js");
 /** pages kept for opening the app without internet */
-const OFFLINE_PAGES = ["/", "/entry", "/settings"];
+const OFFLINE_PAGES = ["/", "/entry", "/settings", "/sieving"];
 
 function isPreviewHost(host: string): boolean {
   const first = host.split(".")[0] ?? "";

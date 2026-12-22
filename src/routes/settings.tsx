@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 
 import { AppHeader } from "@/components/app-header";
+import { SettingsLock } from "@/components/settings-lock";
 import { ChipEditor } from "@/components/chip-editor";
 import { Button } from "@/components/ui/button";
 import { useValidation } from "@/components/validation-store";
@@ -164,6 +165,7 @@ function SettingsPage() {
   const importRef = useRef<HTMLInputElement>(null);
   const bordersRef = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
   const [listKey, setListKey] = useState("Lithology");
 
   const labelOf = (key: string): string => settings.columns.find((c) => c.key === key)?.label ?? key;
@@ -181,7 +183,7 @@ function SettingsPage() {
 
   async function importFile(list: FileList | null) {
     const file = list?.[0];
-    if (!file) return;
+    if (!file || !unlocked) return;
     try {
       setSettings(normalizeSettings(JSON.parse(await file.text())));
       setNotice({ ok: true, text: `Loaded settings from ${file.name}.` });
@@ -194,7 +196,7 @@ function SettingsPage() {
   return (
     <div className="min-h-screen">
       <AppHeader>
-        <Button variant="secondary" onClick={() => importRef.current?.click()}>
+        <Button variant="secondary" disabled={!unlocked} onClick={() => importRef.current?.click()}>
           <Upload /> Load settings file
         </Button>
         <Button variant="secondary" onClick={exportFile}>
@@ -205,12 +207,14 @@ function SettingsPage() {
           type="file"
           accept=".json,application/json"
           className="sr-only"
+          disabled={!unlocked}
           aria-label="Choose a settings file"
           onChange={(e) => void importFile(e.target.files)}
         />
       </AppHeader>
 
       <main className="mx-auto max-w-[1500px] px-6 py-8">
+        <SettingsLock unlocked={unlocked} onChange={setUnlocked} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-3xl text-sm text-muted-foreground">
             Changes apply to the Validate screen straight away. They are kept until this page is closed — download the
@@ -218,7 +222,7 @@ function SettingsPage() {
           </p>
           <Button
             variant="outline"
-            disabled={isDefault}
+            disabled={isDefault || !unlocked}
             onClick={() => {
               setSettings(DEFAULT_SETTINGS);
               setNotice({ ok: true, text: "Settings are back to the defaults." });
@@ -253,7 +257,7 @@ function SettingsPage() {
           ))}
         </div>
 
-        <div className="mt-6 space-y-6">
+        <fieldset disabled={!unlocked} className="mt-6 min-w-0 space-y-6">
           {tab === "general" && (
             <>
               <div className="grid gap-6 lg:grid-cols-2">
@@ -683,7 +687,7 @@ function SettingsPage() {
               </ul>
             </Card>
           )}
-        </div>
+        </fieldset>
       </main>
     </div>
   );

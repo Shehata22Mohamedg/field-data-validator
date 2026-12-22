@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EntryRouteImport } from './routes/entry'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SievingRouteImport } from './routes/sieving'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SievingRoute = SievingRouteImport.update({
+  id: '/sieving',
+  path: '/sieving',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/entry': typeof EntryRoute
   '/settings': typeof SettingsRoute
+  '/sieving': typeof SievingRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/entry': typeof EntryRoute
   '/settings': typeof SettingsRoute
+  '/sieving': typeof SievingRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/entry': typeof EntryRoute
   '/settings': typeof SettingsRoute
+  '/sieving': typeof SievingRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/entry' | '/settings'
+  fullPaths: '/' | '/entry' | '/settings' | '/sieving'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/entry' | '/settings'
-  id: '__root__' | '/' | '/entry' | '/settings'
+  to: '/' | '/entry' | '/settings' | '/sieving'
+  id: '__root__' | '/' | '/entry' | '/settings' | '/sieving'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EntryRoute: typeof EntryRoute
   SettingsRoute: typeof SettingsRoute
+  SievingRoute: typeof SievingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sieving': {
+      id: '/sieving'
+      path: '/sieving'
+      fullPath: '/sieving'
+      preLoaderRoute: typeof SievingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EntryRoute: EntryRoute,
   SettingsRoute: SettingsRoute,
+  SievingRoute: SievingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

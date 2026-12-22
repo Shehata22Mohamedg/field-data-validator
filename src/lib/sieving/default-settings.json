@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "sheetName": "Sieving Tracking Sheet",
+  "lookupSheetName": "Look Up",
+  "headerRow": 7,
+  "columns": [
+    {
+      "key": "Permit",
+      "label": "Permit"
+    },
+    {
+      "key": "SampleID",
+      "label": "SampleID"
+    },
+    {
+      "key": "Sample_Type",
+      "label": "Sample Type"
+    },
+    {
+      "key": "Sieved_Status",
+      "label": "Sieved Status (Yes/No)"
+    },
+    {
+      "key": "Technician",
+      "label": "Responisble Technician"
+    },
+    {
+      "key": "Field_Geologist",
+      "label": "Field Geologist"
+    },
+    {
+      "key": "Sieving_Duration",
+      "label": "Sieving Duration"
+    },
+    {
+      "key": "XRF_Weight",
+      "label": "XRF Weight"
+    },
+    {
+      "key": "Sample_Weight_g",
+      "label": "Sample Weight (g)"
+    },
+    {
+      "key": "Date",
+      "label": "Date"
+    },
+    {
+      "key": "Sample_Location",
+      "label": "Sample Location"
+    },
+    {
+      "key": "SOF_Box_Number",
+      "label": "SOF Box Number"
+    },
+    {
+      "key": "XRF_Box_Number",
+      "label": "XRF Box Number"
+    },
+    {
+      "key": "Comment",
+      "label": "Comment"
+    }
+  ],
+  "aliases": {
+    "Responisble Technician": [
+      "Responsible Technician",
+      "Responsible Tech",
+      "Technician"
+    ],
+    "Sieved Status (Yes/No)": [
+      "Sieved Status",
+      "Sieved"
+    ],
+    "Sample Weight (g)": [
+      "Sample Weight",
+      "Sample Weight g",
+      "Sample Weight(g)"
+    ],
+    "Sample Type": [
+      "SampleType",
+      "Sample_Type"
+    ],
+    "SOF Box Number": [
+      "SOF Box No",
+      "SOF BoxNo"
+    ],
+    "XRF Box Number": [
+      "XRF Box No",
+      "XRF BoxNo"
+    ]
+  },
+  "lists": {
+    "Sample_Type": [
+      "SOF",
+      "SOC",
+      "STD",
+      "BLK",
+      "DUP"
+    ],
+    "Sieved_Status": [
+      "Yes",
+      "No"
+    ],
+    "Technician": [
+      "Abdellahi",
+      "Fadel",
+      "Hamoud",
+      "Mohamedou",
+      "Saleck",
+      "Bamba",
+      "Houssein",
+      "Oumar",
+      "Ahmedou",
+      "Sidi",
+      "Lehbib",
+      "Hamza",
+      "Isselmou",
+      "Hamdi",
+      "Mohamed",
+      "Bechar",
+      "Ousman",
+      "Haroun",
+      "Demba",
+      "Hicham"
+    ],
+    "Field_Geologist": [
+      "Moctar Ke\u00efta",
+      "Mohamed Elbehairy",
+      "Mawa El Aghib",
+      "Isselkou Djiedje",
+      "Abdoulay Ba",
+      "Med Vall",
+      "Dahane",
+      "Alassane Dembele",
+      "Ahmed Youssouf",
+      "Sid'ahmed Diya"
+    ],
+    "Permit": [
+      "3446",
+      "3833",
+      "3829",
+      "3557",
+      "3531",
+      "3836",
+      "3835",
+      "3797",
+      "3794",
+      "3796",
+      "3795",
+      "3555",
+      "3661",
+      "3798",
+      "3419"
+    ]
+  },
+  "limits": {
+    "durationMin": 5,
+    "durationMax": 120,
+    "xrfWeightMin": 20,
+    "xrfWeightMax": 150,
+    "sampleWeightMin": 100,
+    "sampleWeightMax": 250,
+    "sampleIdDigits": 7,
+    "dateSanityYears": 2
+  },
+  "requirements": {
+    "Permit": "RRRRR",
+    "SampleID": "RRRRR",
+    "Sample_Type": "RRRRR",
+    "Sieved_Status": "RRRRR",
+    "Technician": "RRRRR",
+    "Field_Geologist": "RRRRR",
+    "Sieving_Duration": "RRRRR",
+    "XRF_Weight": "RRRRR",
+    "Sample_Weight_g": "RRRRR",
+    "Date": "RRRRR",
+    "Sample_Location": "OOOOO",
+    "SOF_Box_Number": "OOOOO",
+    "XRF_Box_Number": "OOOOO",
+    "Comment": "OOOOO"
+  },
+  "qaqc": {
+    "enabled": false,
+    "cycle": 100,
+    "blankPositions": [
+      1
+    ],
+    "stdPositions": [
+      35,
+      85
+    ],
+    "fdupEvery": 40
+  },
+  "accuracy": {
+    "setupWeightPct": 20,
+    "warningWeightPct": 25,
+    "goodFrom": 95,
+    "fairFrom": 85
+  },
+  "rules": {
+    "fileName": "default",
+    "sheetName": "default",
+    "headers": "default",
+    "fileVsData": "default",
+    "required": "default",
+    "format": "default",
+    "codeList": "default",
+    "duplicates": "default",
+    "order": "default",
+    "range": "default",
+    "consistency": "default",
+    "qaqc": "default"
+  }
+}

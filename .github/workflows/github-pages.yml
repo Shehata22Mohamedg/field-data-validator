@@ -43,6 +43,7 @@ jobs:
           test -s .output/public/index.html
           test -s .output/public/entry/index.html
           test -s .output/public/settings/index.html
+          test -s .output/public/sieving/index.html
           test -s dist/client/sw.js
           touch .output/public/.nojekyll
       - name: Upload website only
